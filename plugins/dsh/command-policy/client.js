@@ -1,0 +1,319 @@
+/**
+ * Browser half of the command policy bundle: the row configuration page on the
+ * Plugins page, where the user adds, edits, deletes, or restores the rules.
+ * Plain module-table bundle: only React is required, no Harness Client package.
+ */
+window.__ModuleLoader__.load({
+  id: '@jackie/dsh-command-policy',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const NS = '@jackie/dsh-command-policy'
+    const ACTIONS = ['ask', 'allow', 'deny']
+
+    const en = {
+      summary: '{count} rules · unmatched commands: {action}',
+      summaryStatic: 'Command approval rules',
+      intro: 'A matching command follows its rule action: ask, allow, or deny. Patterns match the leading words of a command; * and ? are wildcards. The last matching rule wins.',
+      empty: 'No rules. Unmatched commands follow the setting below.',
+      add: 'Add rule',
+      pattern: 'Pattern',
+      patternPlaceholder: 'git commit',
+      action: 'Action',
+      delete: 'Delete',
+      defaultAction: 'Unmatched commands',
+      ask: 'Ask',
+      allow: 'Allow',
+      deny: 'Deny',
+      save: 'Save',
+      saving: 'Saving…',
+      cancel: 'Cancel',
+      restore: 'Restore defaults',
+      confirmRestore: 'Restore defaults?',
+      confirmRestoreHint: 'Restoring drops every custom rule and sets unmatched commands to allow. Select it again to confirm.',
+      saved: 'Saved.',
+      unavailable: 'Configuration is unavailable in this profile.',
+      loading: 'Loading configuration…',
+      readOnly: 'This profile does not accept configuration writes.',
+      invalidPattern: 'Every rule needs a non-empty pattern.',
+      saveFailed: 'Not saved. Your edits are kept and the Host values were reloaded; review them and save again.',
+      saveError: 'The Host could not be reached; nothing was saved. Try again.',
+      hint: 'Only bash and pwsh commands are checked; scripts, aliases, and other tools can bypass this policy. In a subagent or under a "never" approval policy, asking becomes a denial.',
+    }
+
+    const zh = {
+      summary: '{count} 条规则 · 未匹配命令：{action}',
+      summaryStatic: '命令审批规则',
+      intro: '命中规则后按该规则的动作处理：询问、允许或拒绝。规则按命令开头的词匹配，* 和 ? 是通配符；最后命中的规则生效。',
+      empty: '暂无规则，未匹配的命令按下面的默认动作处理。',
+      add: '添加规则',
+      pattern: '命令模式',
+      patternPlaceholder: 'git commit',
+      action: '动作',
+      delete: '删除',
+      defaultAction: '未匹配的命令',
+      ask: '询问',
+      allow: '允许',
+      deny: '拒绝',
+      save: '保存',
+      saving: '保存中…',
+      cancel: '取消',
+      restore: '恢复默认',
+      confirmRestore: '确认恢复默认？',
+      confirmRestoreHint: '恢复默认会清空所有自定义规则，并把未匹配命令设为允许。再次点击该按钮确认。',
+      saved: '已保存。',
+      unavailable: '当前 profile 无法配置该插件。',
+      loading: '正在加载配置…',
+      readOnly: '当前 profile 不接受配置写入。',
+      invalidPattern: '每条规则的命令模式都不能为空。',
+      saveFailed: '未保存。你的编辑已保留，表单已刷新为 Host 的值；请检查后重试。',
+      saveError: '无法连接 Host，未保存任何内容。请重试。',
+      hint: '只检查 bash 与 pwsh 命令；脚本、别名和其他工具可以绕过本策略。在子代理中或审批策略为「never」时，询问会变成拒绝。',
+    }
+
+    const styles = {
+      container: { display: 'flex', flexDirection: 'column', gap: '12px', padding: '4px 0' },
+      intro: { margin: 0, color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: 1.55 },
+      list: { display: 'flex', flexDirection: 'column', gap: '8px' },
+      row: { display: 'flex', alignItems: 'center', gap: '8px' },
+      input: {
+        flex: '1 1 auto', minWidth: 0, font: 'inherit', fontSize: '13px', padding: '6px 8px',
+        color: 'var(--dsw-alias-label-primary)', backgroundColor: 'var(--dsw-alias-bg-base)',
+        border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '6px',
+      },
+      select: {
+        flex: '0 0 auto', font: 'inherit', fontSize: '13px', padding: '6px 8px',
+        color: 'var(--dsw-alias-label-primary)', backgroundColor: 'var(--dsw-alias-bg-base)',
+        border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '6px',
+      },
+      defaultRow: { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' },
+      label: { color: 'var(--dsw-alias-label-primary)', fontSize: '13px' },
+      button: {
+        font: 'inherit', fontSize: '13px', padding: '6px 12px',
+        color: 'var(--dsw-alias-label-primary)', backgroundColor: 'transparent',
+        border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '6px',
+      },
+      primary: {
+        font: 'inherit', fontSize: '13px', padding: '6px 14px',
+        color: 'var(--dsw-alias-bg-base)', backgroundColor: 'var(--dsw-alias-brand-primary)',
+        border: '1px solid var(--dsw-alias-brand-primary)', borderRadius: '6px',
+      },
+      danger: {
+        font: 'inherit', fontSize: '13px', padding: '6px 10px',
+        color: 'var(--dsw-alias-state-error-primary)', backgroundColor: 'transparent',
+        border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '6px',
+      },
+      actions: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+      error: { margin: 0, color: 'var(--dsw-alias-state-error-primary)', fontSize: '12px' },
+      warning: { margin: 0, color: 'var(--dsw-alias-state-warn-primary)', fontSize: '12px', lineHeight: 1.5 },
+      notice: { margin: 0, color: 'var(--dsw-alias-state-success-primary)', fontSize: '12px' },
+      hint: { margin: 0, color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: 1.55 },
+      styleSheet: [
+        '[data-command-policy] button:focus-visible, [data-command-policy] input:focus-visible, [data-command-policy] select:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }',
+        '[data-command-policy] button:not([data-primary]):not(:disabled):hover { background-color: var(--dsw-alias-bg-layer-2); }',
+        '[data-command-policy] input:disabled, [data-command-policy] select:disabled, [data-command-policy] button:disabled { opacity: 0.5; cursor: default; }',
+      ].join('\n'),
+    }
+
+    let ruleId = 0
+    const makeRule = (pattern, action) => ({ id: `rule-${++ruleId}`, pattern, action })
+    const actionLabel = (t, action) => (action === 'allow' ? t('allow') : action === 'deny' ? t('deny') : t('ask'))
+    const isAction = value => ACTIONS.includes(value)
+
+    /** Project one accepted value onto the editable shape with stable row ids. */
+    const toDraft = value => {
+      const rules = Array.isArray(value?.rules)
+        ? value.rules.map(rule => makeRule(typeof rule?.pattern === 'string' ? rule.pattern : '', isAction(rule?.action) ? rule.action : 'ask'))
+        : []
+      return { rules, defaultAction: isAction(value?.defaultAction) ? value.defaultAction : 'allow' }
+    }
+
+    const sameRules = (left, right) => left.length === right.length
+      && left.every((rule, index) => rule.pattern === right[index].pattern && rule.action === right[index].action)
+
+    const controlStyle = (base, disabled) => (disabled ? { ...base, opacity: 0.5, cursor: 'default' } : { ...base, cursor: 'pointer' })
+
+    function RuleRow(props) {
+      const { rule, index, disabled, invalid, t, onChange, onRemove } = props
+      return h('div', { style: styles.row },
+        h('input', {
+          type: 'text', 'aria-label': `${t('pattern')} ${index + 1}`, 'aria-invalid': invalid || undefined,
+          value: rule.pattern, placeholder: t('patternPlaceholder'), disabled,
+          style: invalid ? { ...styles.input, borderColor: 'var(--dsw-alias-state-error-primary)' } : { ...styles.input, opacity: disabled ? 0.5 : 1 },
+          onChange: event => { onChange(index, { ...rule, pattern: event.target.value }) },
+        }),
+        h('select', {
+          'aria-label': `${t('action')} ${index + 1}`, value: rule.action, disabled,
+          style: disabled ? { ...styles.select, opacity: 0.5 } : styles.select,
+          onChange: event => { onChange(index, { ...rule, action: event.target.value }) },
+        }, ACTIONS.map(action => h('option', { key: action, value: action }, actionLabel(t, action)))),
+        h('button', {
+          type: 'button', 'aria-label': `${t('delete')} ${index + 1}`, disabled,
+          style: controlStyle(styles.danger, disabled),
+          onClick: () => { onRemove(index) },
+        }, t('delete')))
+    }
+
+    function CommandPolicyPage(props) {
+      const { t, view, form } = props
+      const state = form === undefined ? undefined : form.state
+      const accepted = React.useMemo(
+        () => toDraft(state === undefined ? undefined : state.value),
+        [state === undefined ? undefined : state.value, state === undefined ? undefined : state.revision],
+      )
+      const [draft, setDraft] = React.useState(undefined)
+      const [saving, setSaving] = React.useState(false)
+      const [error, setError] = React.useState(null)
+      const [notice, setNotice] = React.useState(null)
+      const [confirmReset, setConfirmReset] = React.useState(false)
+      const [invalidRows, setInvalidRows] = React.useState([])
+
+      if (view === 'summary') {
+        if (form === undefined || state === undefined || state.status !== 'ready') return t('summaryStatic')
+        return t('summary', { count: accepted.rules.length, action: actionLabel(t, accepted.defaultAction) })
+      }
+      if (form === undefined || state === undefined) return h('p', { style: styles.hint }, t('loading'))
+      if (state.status === 'unavailable') return h('p', { style: styles.hint }, t('unavailable'))
+      if (state.status !== 'ready') return h('p', { style: styles.hint }, t('loading'))
+
+      const current = draft === undefined ? accepted : draft
+      const disabled = saving || state.writable === false
+      const edit = () => {
+        setError(null)
+        setNotice(null)
+        setInvalidRows([])
+        setConfirmReset(false)
+      }
+      const update = (index, next) => {
+        edit()
+        setDraft({ rules: current.rules.map((rule, position) => (position === index ? next : rule)), defaultAction: current.defaultAction })
+      }
+      const add = () => {
+        edit()
+        setDraft({ rules: [...current.rules, makeRule('', 'ask')], defaultAction: current.defaultAction })
+      }
+      const remove = index => {
+        edit()
+        setDraft({ rules: current.rules.filter((_, position) => position !== index), defaultAction: current.defaultAction })
+      }
+      const discard = () => {
+        setDraft(undefined)
+        setError(null)
+        setNotice(null)
+        setInvalidRows([])
+        setConfirmReset(false)
+      }
+      const save = async () => {
+        if (disabled) return
+        const trimmed = current.rules.map(rule => ({ pattern: rule.pattern.trim(), action: rule.action }))
+        const invalid = trimmed.flatMap((rule, index) => (rule.pattern === '' ? [index] : []))
+        if (invalid.length > 0) {
+          setInvalidRows(invalid)
+          setError(t('invalidPattern'))
+          return
+        }
+        const operations = []
+        if (!sameRules(trimmed, accepted.rules)) operations.push({ op: 'set', path: ['rules'], value: trimmed })
+        if (current.defaultAction !== accepted.defaultAction) {
+          operations.push({ op: 'set', path: ['defaultAction'], value: current.defaultAction })
+        }
+        setInvalidRows([])
+        if (operations.length === 0) {
+          discard()
+          return
+        }
+        setSaving(true)
+        setError(null)
+        setNotice(null)
+        try {
+          const acceptedWrite = await form.mutate(operations, state.revision)
+          if (acceptedWrite) {
+            setDraft(undefined)
+            setNotice(t('saved'))
+          } else {
+            setError(t('saveFailed'))
+          }
+        } catch (cause) {
+          console.warn('command-policy: save failed', cause)
+          setError(t('saveError'))
+        } finally {
+          setSaving(false)
+        }
+      }
+      const restore = async () => {
+        if (disabled) return
+        if (!confirmReset) {
+          setConfirmReset(true)
+          return
+        }
+        setConfirmReset(false)
+        setSaving(true)
+        setError(null)
+        setNotice(null)
+        try {
+          const acceptedWrite = await form.mutate([
+            { op: 'unset', path: ['rules'] },
+            { op: 'unset', path: ['defaultAction'] },
+          ], state.revision)
+          if (acceptedWrite) {
+            setDraft(undefined)
+            setNotice(t('saved'))
+          } else {
+            setError(t('saveFailed'))
+          }
+        } catch (cause) {
+          console.warn('command-policy: restore failed', cause)
+          setError(t('saveError'))
+        } finally {
+          setSaving(false)
+        }
+      }
+
+      return h('div', { style: styles.container, 'data-command-policy': '' },
+        h('style', null, styles.styleSheet),
+        h('p', { style: styles.intro }, t('intro')),
+        h('div', { style: styles.list }, current.rules.length === 0
+          ? h('p', { style: styles.hint }, t('empty'))
+          : current.rules.map((rule, index) => h(RuleRow, {
+            key: rule.id, rule, index, disabled, invalid: invalidRows.includes(index), t, onChange: update, onRemove: remove,
+          }))),
+        h('div', { style: styles.actions },
+          h('button', { type: 'button', disabled, style: controlStyle(styles.button, disabled), onClick: add }, t('add'))),
+        h('div', { style: styles.defaultRow },
+          h('label', { style: styles.label, htmlFor: 'dsh-command-policy-default' }, t('defaultAction')),
+          h('select', {
+            id: 'dsh-command-policy-default', value: current.defaultAction, disabled,
+            style: disabled ? { ...styles.select, opacity: 0.5 } : styles.select,
+            onChange: event => {
+              edit()
+              setDraft({ rules: current.rules, defaultAction: event.target.value })
+            },
+          }, ACTIONS.map(action => h('option', { key: action, value: action }, actionLabel(t, action))))),
+        error === null ? null : h('p', { style: styles.error, role: 'alert' }, error),
+        notice === null ? null : h('p', { style: styles.notice, role: 'status', 'aria-live': 'polite' }, notice),
+        h('div', { style: styles.actions },
+          h('button', {
+            type: 'button', disabled, 'data-primary': '', style: controlStyle(styles.primary, disabled),
+            'aria-busy': saving, onClick: save,
+          }, saving ? t('saving') : t('save')),
+          h('button', { type: 'button', disabled, style: controlStyle(styles.button, disabled), onClick: discard }, t('cancel')),
+          h('button', { type: 'button', disabled, style: controlStyle(styles.button, disabled), onClick: restore },
+            confirmReset ? t('confirmRestore') : t('restore'))),
+        confirmReset ? h('p', { style: styles.warning }, t('confirmRestoreHint')) : null,
+        state.writable === false ? h('p', { style: styles.hint }, t('readOnly')) : null,
+        h('p', { style: styles.hint }, t('hint')))
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'command-policy: dictionaries')
+        ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+          name: 'plugins.row.config',
+          key: '@jackie/dsh-command-policy#command-policy',
+          locale: NS,
+        }, CommandPolicyPage))
+      },
+    }
+  },
+})

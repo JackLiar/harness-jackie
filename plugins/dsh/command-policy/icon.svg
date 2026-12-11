@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Command policy shield with a git branch">
+  <path d="M32 3.5 56 12v18.2c0 14.4-9.6 24.9-24 30.3C17.6 55.1 8 44.6 8 30.2V12Z" fill="#2456a8"/>
+  <path d="M32 8 51.5 15v15.2c0 12-7.9 21-19.5 25.7C20.4 51.2 12.5 42.2 12.5 30.2V15Z" fill="#ffffff" fill-opacity="0.10"/>
+  <g stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" fill="none">
+    <path d="M30 22.5v19"/>
+    <path d="M30 32.5c6.2 0 8.5-3.4 8.5-7.2"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="30" cy="21" r="3.6"/>
+    <circle cx="30" cy="43" r="3.6"/>
+    <circle cx="38.5" cy="23.4" r="3.2"/>
+  </g>
+</svg>

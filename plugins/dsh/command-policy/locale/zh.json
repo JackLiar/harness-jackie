@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "命令策略",
+    "description": "命中规则的 shell 命令在执行前请求你批准。默认对 git commit、git push、git merge、git rebase 询问；可在 Plugins 页该插件的行页面里添加、编辑或删除规则。",
+    "detail": "README.md"
+  }
+}

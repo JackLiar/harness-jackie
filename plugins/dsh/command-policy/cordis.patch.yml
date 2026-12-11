@@ -1,0 +1,3 @@
+- insert:
+    - id: command-policy
+      name: '@jackie/dsh-command-policy'
