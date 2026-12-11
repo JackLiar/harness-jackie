@@ -1,0 +1,12 @@
+{
+  "uuid": "dsh-focus@jackie",
+  "name": "DSH Focus",
+  "description": "Focus the DeepSeek Harness browser window and switch to the GNOME workspace that contains it, on request over D-Bus.",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48"
+  ],
+  "version": 1
+}

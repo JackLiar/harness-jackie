@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Install the DSH Focus GNOME Shell extension into the current user's extension
+# directory and add it to the enabled-extensions list. No root needed.
+set -euo pipefail
+
+uuid="dsh-focus@jackie"
+src="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+extensions_dir="$data_dir/gnome-shell/extensions"
+dest="$extensions_dir/$uuid"
+
+if ! command -v gsettings >/dev/null 2>&1; then
+  echo "error: gsettings is required (GNOME desktop)" >&2
+  exit 1
+fi
+
+mkdir -p "$extensions_dir"
+rm -rf -- "$dest"
+mkdir -p -- "$dest"
+cp -- "$src/metadata.json" "$src/extension.js" "$dest/"
+
+current="$(gsettings get org.gnome.shell enabled-extensions)"
+merged="$(python3 - "$uuid" "$current" <<'PY'
+import ast
+import sys
+
+uuid = sys.argv[1]
+current = sys.argv[2].strip()
+if current.startswith('@as '):
+    current = current[len('@as '):]
+try:
+    items = ast.literal_eval(current) if current else []
+except (SyntaxError, ValueError):
+    items = []
+if not isinstance(items, list):
+    items = []
+if uuid not in items:
+    items.append(uuid)
+print(repr(items))
+PY
+)"
+gsettings set org.gnome.shell enabled-extensions "$merged"
+
+echo "Installed $uuid to $dest"
+echo
+echo "GNOME scans extension directories only when the Shell starts."
+echo "Log out and back in once (on Wayland), then start DSH again."
+echo "Until then, clicking a DSH notification keeps using xdg-open (new tab)."
+echo
+echo "After logging in, verify with:"
+echo "  gdbus introspect --session --dest org.jackie.DshFocus --object-path /org/jackie/DshFocus"
+echo "  gdbus call --session --dest org.jackie.DshFocus --object-path /org/jackie/DshFocus --method org.jackie.DshFocus.Ping"
+echo
+echo "If it is not active, inspect it with: gnome-extensions info $uuid"

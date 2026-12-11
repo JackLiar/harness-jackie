@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GNOME 通知",
+    "description": "审批、用户提问和回合结束时弹出 GNOME 桌面通知；通知动作可打开对应会话页面。仅限 Linux（GNOME）。",
+    "detail": "README.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GNOME notifications",
+    "description": "Desktop notifications for approvals, user questions, and finished turns, with an action that opens the matching Session page. Linux (GNOME) only.",
+    "detail": "README.en.md"
+  }
+}

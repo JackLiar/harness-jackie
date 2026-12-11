@@ -1,0 +1,3 @@
+- insert:
+    - id: gnome-notifier
+      name: '@jackie/dsh-gnome-notifier'

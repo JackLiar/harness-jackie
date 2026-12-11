@@ -5,8 +5,13 @@
 ```
 plugins/
 ├── dsh/            # DeepSeek Harness (dsh) 的 bundle
-│   └── command-policy/
+│   ├── command-policy/
+│   └── gnome-notifier/
 └── opencode/       # opencode 插件（dsh 不会加载）
+
+extensions/
+└── gnome/
+    └── dsh-focus@jackie/   # 可选：GNOME Shell 扩展，点击通知时聚焦已有 Edge 窗口/工作区
 ```
 
 ## DeepSeek Harness 插件
@@ -29,3 +34,13 @@ dsh plugin --profile web add 'git+https://github.com/<you>/<repo>.git#<40位comm
 ```
 
 `path:` 指向的目录必须自己就是包根（有自己的 `package.json`）。只有「完整 40 位 commit + 单个 path」才能从 Plugins 页更新。插件配置存放在 profile 的 `cordis.patch.yml`，不在包里，因此重装不会丢失。
+
+## GNOME Shell 扩展（可选）
+
+`extensions/gnome/dsh-focus@jackie/` 是 `gnome-notifier` 的可选配套扩展：点通知时聚焦已有的 Edge 窗口并切到它所在工作区，不再新开标签页。
+
+```sh
+bash extensions/gnome/dsh-focus@jackie/install.sh
+```
+
+安装后需要**注销并重新登录一次**（GNOME Shell 只在启动时扫描扩展目录）。登录前通知点击仍走 `xdg-open` 回退。详见扩展目录的 `README.md`。

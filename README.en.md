@@ -8,8 +8,13 @@ the subdirectories are independent packages and are not shared between harnesses
 ```
 plugins/
 ├── dsh/            # DeepSeek Harness (dsh) bundles
-│   └── command-policy/
+│   ├── command-policy/
+│   └── gnome-notifier/
 └── opencode/       # opencode plugins (not loaded by dsh)
+
+extensions/
+└── gnome/
+    └── dsh-focus@jackie/   # optional GNOME Shell extension: focus the existing Edge window/workspace
 ```
 
 ## DeepSeek Harness plugins
@@ -45,6 +50,20 @@ The `path:` target must itself be the package root (its own `package.json`).
 Only a full 40-character commit plus one `path:` stays updateable from the
 Plugins page. Plugin configuration is stored in the profile's
 `cordis.patch.yml`, not in the package, so reinstalling does not lose it.
+
+## GNOME Shell extension (optional)
+
+`extensions/gnome/dsh-focus@jackie/` is the optional companion of
+`gnome-notifier`: a notification click focuses the existing Edge window and its
+workspace instead of opening a new tab.
+
+```sh
+bash extensions/gnome/dsh-focus@jackie/install.sh
+```
+
+After installing, **log out and back in once** (GNOME Shell scans extension
+directories only at startup). Until then clicks keep using the `xdg-open`
+fallback. See the extension directory's `README.md`.
 
 ## opencode plugins
 
