@@ -9,7 +9,8 @@ the subdirectories are independent packages and are not shared between harnesses
 plugins/
 ├── dsh/            # DeepSeek Harness (dsh) bundles
 │   ├── command-policy/
-│   └── gnome-notifier/
+│   ├── gnome-notifier/
+│   └── colibri-theme/   # Web theme using the colibri.vim (Helix default) palette
 └── opencode/       # opencode plugins (not loaded by dsh)
 
 extensions/

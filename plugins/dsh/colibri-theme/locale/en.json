@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Colibri theme",
+    "description": "Applies the colibri.vim (Helix default) palette over the built-in light and dark themes while this bundle is enabled.",
+    "detail": "README.en.md"
+  }
+}

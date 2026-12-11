@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Colibri 主题",
+    "description": "在启用该 bundle 时，把 colibri.vim（Helix 默认主题）的配色叠加到内置的浅色/深色主题上。",
+    "detail": "README.md"
+  }
+}
