@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Session card with a trash can">
+  <rect x="5" y="5" width="54" height="54" rx="15" fill="#3b224c"/>
+  <rect x="16" y="18" width="25" height="28" rx="4" fill="#f3f2fc"/>
+  <rect x="21" y="25" width="15" height="2.5" rx="1.25" fill="#a4a0e8"/>
+  <rect x="21" y="31" width="11" height="2.5" rx="1.25" fill="#a4a0e8"/>
+  <path d="M37 23l11 3-4 15-11-3z" fill="#dbbfef"/>
+  <path d="M38 24l3-5 4 1-3 5z" fill="#9ff28f"/>
+  <path d="M43 30l-2.5 10M47 31l-2.5 10" stroke="#281733" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

@@ -10,7 +10,8 @@ plugins/
 ├── dsh/            # DeepSeek Harness (dsh) bundles
 │   ├── command-policy/
 │   ├── gnome-notifier/
-│   └── colibri-theme/   # Web theme using the colibri.vim (Helix default) palette
+│   ├── colibri-theme/   # Web theme using the colibri.vim (Helix default) palette
+│   └── session-delete/  # Permanently delete Sessions from the sidebar
 └── opencode/       # opencode plugins (not loaded by dsh)
 
 extensions/

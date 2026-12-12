@@ -7,7 +7,8 @@ plugins/
 ├── dsh/            # DeepSeek Harness (dsh) 的 bundle
 │   ├── command-policy/
 │   ├── gnome-notifier/
-│   └── colibri-theme/   # colibri.vim（Helix 默认）配色的 Web 主题
+│   ├── colibri-theme/   # colibri.vim（Helix 默认）配色的 Web 主题
+│   └── session-delete/  # 侧栏永久删除会话
 └── opencode/       # opencode 插件（dsh 不会加载）
 
 extensions/
