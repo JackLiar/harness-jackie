@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-让 DeepSeek Harness 的桌面通知“点一下就回到 Edge 所在的工作区”，**不再新开标签页**。
+让 DeepSeek Harness 的桌面通知“点一下就回到 Edge 所在的工作区”，**不再新开标签页**。支持 GNOME Shell 42–48：42–44 使用 legacy 变体，45+ 使用 ES module 变体，安装脚本会自动选择。
 
 DSH Web 没有 URL 路由，Wayland 下也没有非特权 API 能激活别的应用的窗口。这个扩展运行在 GNOME Shell 进程内，调用 `Main.activateWindow(window)`：GNOME 会自动切到该窗口所在工作区并把它提到前台。
 
@@ -20,9 +20,19 @@ DSH Web 没有 URL 路由，Wayland 下也没有非特权 API 能激活别的应
 bash extensions/gnome/dsh-focus@jackie/install.sh
 ```
 
-脚本会把 `metadata.json` 和 `extension.js` 复制到
-`~/.local/share/gnome-shell/extensions/dsh-focus@jackie/`，并把 UUID 合并进
-`org.gnome.shell enabled-extensions`。不需要 root。
+脚本会读取 `gnome-shell --version`，自动选择与当前 Shell 匹配的变体，再复制到
+`~/.local/share/gnome-shell/extensions/dsh-focus@jackie/`：
+
+- GNOME Shell 45–48：`metadata.json` + `extension.js`（ES module）。
+- GNOME Shell 42–44：`metadata-legacy.json` + `extension-legacy.js`（CommonJS）；
+  安装到目标目录时统一改名为 `metadata.json` / `extension.js`。
+
+无法检测版本时按 45+ 变体安装并打印警告；也可以手动指定，例如
+`DSH_FOCUS_SHELL_VERSION=42 bash extensions/gnome/dsh-focus@jackie/install.sh`。
+脚本会把 UUID 合并进 `org.gnome.shell enabled-extensions`，不需要 root。
+
+> 两个变体只差模块系统，窗口激活逻辑保持逐行一致。修改行为时请同时改
+> `extension.js` 与 `extension-legacy.js`；`metadata-legacy.json` 只声明 42–44。
 
 > **需要注销并重新登录一次。** GNOME Shell 只在启动时扫描扩展目录，Wayland 下无法单独重启 Shell。登录前 DSH 通知点击仍是 `xdg-open` 行为（新标签页），不会报错。
 
@@ -64,7 +74,7 @@ bash extensions/gnome/dsh-focus@jackie/uninstall.sh
 
 ## 限制与安全
 
-- 只支持 GNOME Shell（45+，当前验证 48.7）；其他桌面不适用。
+- 只支持 GNOME Shell 42–48：42–44 用 legacy 变体（在 GNOME 42 上开发），45–48 用 ES module 变体（已验证 48.7）；其他桌面不适用。
 - 多 Edge 窗口时优先按标题命中，否则聚焦最近窗口，不能保证正好是含 DSH 页的那个。
 - 点击后不会改变页面内的会话选择：审批/提问卡片本来就在该页面；任务完成时页面可能停在其他会话，需要你在侧栏点一下目标会话。
 - 会话总线上的方法对当前用户可见；它只能激活标题匹配或指定应用的窗口，风险面很小，但仍建议只在本机使用。

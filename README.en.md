@@ -16,7 +16,7 @@ plugins/
 
 extensions/
 └── gnome/
-    └── dsh-focus@jackie/   # optional GNOME Shell extension: focus the existing Edge window/workspace
+    └── dsh-focus@jackie/   # optional GNOME Shell 42–48 extension: focus the existing Edge window/workspace
 ```
 
 ## DeepSeek Harness plugins
@@ -57,7 +57,9 @@ Plugins page. Plugin configuration is stored in the profile's
 
 `extensions/gnome/dsh-focus@jackie/` is the optional companion of
 `gnome-notifier`: a notification click focuses the existing Edge window and its
-workspace instead of opening a new tab.
+workspace instead of opening a new tab. GNOME Shell 42–48 is supported; the
+install script picks the 42–44 legacy variant or the 45–48 ES-module variant
+from `gnome-shell --version`.
 
 ```sh
 bash extensions/gnome/dsh-focus@jackie/install.sh

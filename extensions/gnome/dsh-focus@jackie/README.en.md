@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-Make a DeepSeek Harness notification click **return to Edge's workspace without opening a new tab**.
+Make a DeepSeek Harness notification click **return to Edge's workspace without opening a new tab**. GNOME Shell 42–48 is supported: 42–44 use the legacy variant and 45+ the ES-module variant; the install script picks the right one.
 
 DSH Web has no URL routing, and Wayland has no unprivileged API to activate another application's window. This extension runs inside GNOME Shell and calls `Main.activateWindow(window)`; GNOME switches to the window's workspace and raises it.
 
@@ -20,9 +20,21 @@ DSH Web has no URL routing, and Wayland has no unprivileged API to activate anot
 bash extensions/gnome/dsh-focus@jackie/install.sh
 ```
 
-The script copies `metadata.json` and `extension.js` to
-`~/.local/share/gnome-shell/extensions/dsh-focus@jackie/` and merges the UUID into
-`org.gnome.shell enabled-extensions`. No root is needed.
+The script reads `gnome-shell --version`, picks the variant matching the running
+Shell, and copies it to `~/.local/share/gnome-shell/extensions/dsh-focus@jackie/`:
+
+- GNOME Shell 45–48: `metadata.json` + `extension.js` (ES module).
+- GNOME Shell 42–44: `metadata-legacy.json` + `extension-legacy.js` (CommonJS),
+  installed under the unified names `metadata.json` / `extension.js`.
+
+If the version cannot be detected, the script installs the 45+ build with a
+warning; you can also set it explicitly, e.g.
+`DSH_FOCUS_SHELL_VERSION=42 bash extensions/gnome/dsh-focus@jackie/install.sh`.
+The UUID is merged into `org.gnome.shell enabled-extensions`; no root is needed.
+
+> The variants differ only in their module system; window activation stays
+> line-for-line identical. Change both `extension.js` and `extension-legacy.js`
+> together; `metadata-legacy.json` declares 42–44 only.
 
 > **Log out and back in once.** GNOME Shell scans extension directories only at startup, and a Wayland session cannot restart the Shell alone. Until then notification clicks still use `xdg-open` (new tab) without errors.
 
@@ -64,7 +76,7 @@ Disables and removes the extension and its `enabled-extensions` entry; log out o
 
 ## Limits and security
 
-- GNOME Shell only (45+, verified on 48.7).
+- GNOME Shell 42–48 only: 42–44 use the legacy variant (developed on GNOME 42), 45–48 the ES-module variant (verified on 48.7); other desktops are unsupported.
 - With multiple Edge windows the title match wins; otherwise the most recent window is focused, which need not be the one showing the DSH page.
 - Focusing does not change the selected Session inside the page: approval/question cards already live there; for a finished turn you may need to pick the Session in the sidebar.
 - The session-bus method is visible to the current user; it can only activate title-matched or specified-app windows, so the surface is small, but keep it local.

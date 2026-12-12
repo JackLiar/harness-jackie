@@ -13,7 +13,7 @@ plugins/
 
 extensions/
 └── gnome/
-    └── dsh-focus@jackie/   # 可选：GNOME Shell 扩展，点击通知时聚焦已有 Edge 窗口/工作区
+    └── dsh-focus@jackie/   # 可选：GNOME Shell 42–48 扩展，点击通知时聚焦已有 Edge 窗口/工作区
 ```
 
 ## DeepSeek Harness 插件
@@ -39,7 +39,7 @@ dsh plugin --profile web add 'git+https://github.com/<you>/<repo>.git#<40位comm
 
 ## GNOME Shell 扩展（可选）
 
-`extensions/gnome/dsh-focus@jackie/` 是 `gnome-notifier` 的可选配套扩展：点通知时聚焦已有的 Edge 窗口并切到它所在工作区，不再新开标签页。
+`extensions/gnome/dsh-focus@jackie/` 是 `gnome-notifier` 的可选配套扩展：点通知时聚焦已有的 Edge 窗口并切到它所在工作区，不再新开标签页。支持 GNOME Shell 42–48，安装脚本会按 `gnome-shell --version` 自动选择 42–44 的 legacy 变体或 45–48 的 ES module 变体。
 
 ```sh
 bash extensions/gnome/dsh-focus@jackie/install.sh
