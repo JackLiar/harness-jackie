@@ -38,6 +38,12 @@ dsh plugin --profile web add 'git+https://github.com/<you>/<repo>.git#<40位comm
 - Host 只删除持久化层返回的、目录名与会话 id 完全一致的会话目录，并拒绝根目录/相对路径/不匹配目录。
 - 删除操作不可撤销；想“只是从列表隐藏”请继续使用归档。
 
+## 兼容性
+
+- **DSH 0.3.0+**：WebServer 在分发前完成认证，并把 `peer` 作为 handler 的第三个参数传入；插件使用该 `peer`，不再对 `IncomingMessage` 调用 `connection.admit()`。
+- **DSH 0.2.x**：旧 carrier 不传 `peer`，插件回退到原来的 `connection.admit(req)` 校验。
+- 升级到 0.3.0 后如果删除请求返回 **400 空响应**，就是这个认证参数差异；当前代码已兼容。
+
 ## 限制
 
 - 运行中会话的日志清理是延迟的（下次 DSH 启动），因为 DSH 没有从插件调用 Agent disposer 的公开入口；立即删除可能被仍驻留的 Agent 写回。

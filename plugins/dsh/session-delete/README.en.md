@@ -38,6 +38,12 @@ Enable it on the Plugins page, then **refresh the page** (the Client bundle must
 - The Host only deletes a persistence-reported directory whose name exactly matches the Session id, and rejects roots, relative paths, and mismatched directories.
 - Deletion is irreversible; use Archive for a reversible hide.
 
+## Compatibility
+
+- **DSH 0.3.0+**: the WebServer authenticates before dispatch and passes the `peer` as the handler's third argument; the plugin uses it and no longer calls `connection.admit()` on the `IncomingMessage`.
+- **DSH 0.2.x**: older carriers pass no `peer`, so the plugin falls back to the original `connection.admit(req)` check.
+- A deletion that returns an **empty 400** right after upgrading to 0.3.0 is this authentication-parameter mismatch; the current code handles it.
+
 ## Limits
 
 - Cleanup for resident Agents is deferred to the next DSH start because DSH exposes no public Agent disposer to plugins; deleting immediately could be overwritten by a still-resident Agent.

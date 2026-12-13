@@ -27,12 +27,24 @@ export async function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: ROUTE_PATH,
-    handler: async (req, res) => {
-      const admission = ctx.connection.admit(req)
-      if ('rejection' in admission) {
-        res.writeHead(admission.rejection)
-        res.end(admission.rejection === 401 ? 'unauthorized' : 'forbidden')
-        return
+    auth: 'required',
+    handler: async (req, res, peer) => {
+      // DSH 0.3+ authenticates the route before dispatch and passes the Peer
+      // here; calling connection.admit() with the IncomingMessage would throw.
+      // Older carriers pass no Peer, so keep the legacy self-admission path.
+      if (peer === undefined) {
+        try {
+          const admission = ctx.connection.admit(req)
+          if ('rejection' in admission) {
+            res.writeHead(admission.rejection)
+            res.end(admission.rejection === 401 ? 'unauthorized' : 'forbidden')
+            return
+          }
+        } catch {
+          res.writeHead(401, { 'cache-control': 'no-store' })
+          res.end('unauthorized')
+          return
+        }
       }
       if (req.method !== 'POST') {
         send(res, 405, { ok: false, error: 'method not allowed' })
