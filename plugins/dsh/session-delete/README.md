@@ -42,6 +42,7 @@ dsh plugin --profile web add 'git+https://github.com/<you>/<repo>.git#<40位comm
 
 - **DSH 0.3.0+**：WebServer 在分发前完成认证，并把 `peer` 作为 handler 的第三个参数传入；插件使用该 `peer`，不再对 `IncomingMessage` 调用 `connection.admit()`。
 - **DSH 0.2.x**：旧 carrier 不传 `peer`，插件回退到原来的 `connection.admit(req)` 校验。
+- **0.3.0 的裸 UUID 会话**：子代理会话使用裸 UUID（不是 `session-` 前缀）；删除接口和目录校验同时接受 `session-<suffix>` 与裸 UUID，目录名仍必须与会话 id 完全一致。
 - 升级到 0.3.0 后如果删除请求返回 **400 空响应**，就是这个认证参数差异；当前代码已兼容。
 
 ## 限制

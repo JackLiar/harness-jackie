@@ -42,6 +42,7 @@ Enable it on the Plugins page, then **refresh the page** (the Client bundle must
 
 - **DSH 0.3.0+**: the WebServer authenticates before dispatch and passes the `peer` as the handler's third argument; the plugin uses it and no longer calls `connection.admit()` on the `IncomingMessage`.
 - **DSH 0.2.x**: older carriers pass no `peer`, so the plugin falls back to the original `connection.admit(req)` check.
+- **0.3.0 bare-UUID Sessions**: subagent Sessions use a bare UUID instead of a `session-` prefix; the delete endpoint and directory guard accept both `session-<suffix>` and bare UUIDs, and the directory name must still exactly match the Session id.
 - A deletion that returns an **empty 400** right after upgrading to 0.3.0 is this authentication-parameter mismatch; the current code handles it.
 
 ## Limits

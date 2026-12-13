@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { DeleteError, isSessionId, parseDeleteRequest, sessionDirectory } from '../session-path.js'
 
 const id = 'session-1bd975a8-3130-48c3-93a7-f28b525242d5'
+const subagentId = '055f6356-b2ad-4228-b48a-1c6705268559'
 const snapshot = {
   header: { id },
   location: { kind: 'jsonl', path: `/home/u/.dsh/sessions/--home-u--/${id}/session.v4.jsonl.zstd` },
@@ -10,6 +11,20 @@ const snapshot = {
 
 test('resolves the Session directory from a materialized JSONL snapshot', () => {
   assert.equal(sessionDirectory(snapshot), `/home/u/.dsh/sessions/--home-u--/${id}`)
+})
+
+test('resolves a bare-UUID subagent Session directory', () => {
+  assert.equal(sessionDirectory({
+    header: { id: subagentId },
+    location: { kind: 'jsonl', path: `/home/u/.dsh/sessions/--home-u--/${subagentId}/session.v4.jsonl.zstd` },
+  }), `/home/u/.dsh/sessions/--home-u--/${subagentId}`)
+})
+
+test('refuses a bare-UUID directory that does not match the Session id', () => {
+  assert.throws(() => sessionDirectory({
+    header: { id: subagentId },
+    location: { kind: 'jsonl', path: '/home/u/.dsh/sessions/--home-u--/11111111-1111-1111-1111-111111111111/session.v4.jsonl.zstd' },
+  }), DeleteError)
 })
 
 test('refuses a directory that does not match the Session id', () => {
@@ -32,6 +47,10 @@ test('validates a delete request and rejects a self-delete', () => {
     sessionId: id,
     currentSessionId: 'session-other',
   })
+  assert.deepEqual(parseDeleteRequest({ sessionId: subagentId, currentSessionId: id }), {
+    sessionId: subagentId,
+    currentSessionId: id,
+  })
   assert.throws(() => parseDeleteRequest({ sessionId: id, currentSessionId: id }), error => {
     assert.equal(error.status, 409)
     return true
@@ -44,6 +63,10 @@ test('validates a delete request and rejects a self-delete', () => {
 test('recognizes store Session ids', () => {
   assert.equal(isSessionId(id), true)
   assert.equal(isSessionId('session-1'), true)
+  assert.equal(isSessionId(subagentId), true)
+  assert.equal(isSessionId('055F6356-B2AD-4228-B48A-1C6705268559'), true)
   assert.equal(isSessionId('not-a-session'), false)
   assert.equal(isSessionId(''), false)
+  assert.equal(isSessionId('../session-1'), false)
+  assert.equal(isSessionId('session-1/../../etc/passwd'), false)
 })

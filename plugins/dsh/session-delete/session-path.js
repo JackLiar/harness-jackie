@@ -4,8 +4,11 @@ import { basename, dirname, isAbsolute } from 'node:path'
 /** Marker file written inside a Session directory whose cleanup waits for restart. */
 export const DELETE_MARKER = '.dsh-delete-pending'
 
-/** Session-id shape used by Session store ids and the delete endpoint. */
-const SESSION_ID = /^session-[A-Za-z0-9-]+$/
+/**
+ * Session-id shapes used by the store and the delete endpoint. Root Sessions
+ * use `session-<suffix>`; 0.3.0 subagent Sessions mint a bare UUID.
+ */
+const SESSION_ID = /^(?:session-[A-Za-z0-9-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 
 /** One request can name at most this many characters of Session id. */
 const MAX_SESSION_ID = 160
