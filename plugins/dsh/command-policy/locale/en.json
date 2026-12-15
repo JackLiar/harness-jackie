@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Command policy",
-    "description": "Ask before matching shell commands run. git commit, git push, git merge and git rebase ask by default; add, edit or remove rules on this plugin's row page under Plugins.",
+    "description": "Ask before matching shell commands run. Rules can be switched on or off individually; git commit, git push, git merge and git rebase ask by default, and project-level rules can be added in the project's .dsh/command-policy.json.",
     "detail": "README.en.md"
   }
 }

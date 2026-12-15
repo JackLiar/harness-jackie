@@ -505,6 +505,8 @@ export function compileRules(rules, onInvalid) {
       onInvalid?.(rule)
       continue
     }
+    // A disabled rule stays in the configuration but never takes part in matching.
+    if (rule.enabled === false) continue
     // Candidate tokens never carry shell quotes or backslashes, so a pattern
     // pasted from a shell command drops them here instead of never matching.
     const pattern = typeof rule.pattern === 'string' ? rule.pattern.replace(/["'`\\]/g, '').trim() : ''
@@ -530,7 +532,7 @@ function matches(candidate, patternTokens) {
  * @param defaultAction - action for commands no rule matches.
  * @param command - raw command text.
  * @param depth - maximum nested-command depth.
- * @returns the effective action and the matched rule pattern, if any.
+ * @returns the effective action, the matched rule pattern, and its optional source, if any.
  */
 export function evaluate(compiled, defaultAction, command, depth = 3) {
   const candidates = analyzeCommand(command, depth)
@@ -538,6 +540,6 @@ export function evaluate(compiled, defaultAction, command, depth = 3) {
   for (const rule of compiled) {
     if (candidates.some(candidate => matches(candidate, rule.tokens))) matched = rule
   }
-  if (matched !== undefined) return { action: matched.action, pattern: matched.pattern }
+  if (matched !== undefined) return { action: matched.action, pattern: matched.pattern, source: matched.source }
   return { action: ACTIONS.includes(defaultAction) ? defaultAction : 'ask', pattern: undefined }
 }

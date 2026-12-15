@@ -120,3 +120,30 @@ test('unusable rules are ignored instead of allowing everything', () => {
   assert.equal(effective(rules, 'git push').action, 'deny')
   assert.equal(effective(rules, 'git status').action, 'allow')
 })
+
+test('disabled rules stay in the table but never match', () => {
+  const rules = [
+    { pattern: 'git push', action: 'deny', enabled: false },
+    { pattern: 'git push', action: 'ask' },
+  ]
+  assert.equal(effective(rules, 'git push').action, 'ask')
+  const onlyDisabled = [{ pattern: 'git push', action: 'deny', enabled: false }]
+  assert.equal(effective(onlyDisabled, 'git push').action, 'allow')
+  assert.equal(effective(onlyDisabled, 'git push', 'ask').action, 'ask')
+})
+
+test('rules without enabled stay active and carry their source', () => {
+  const compiled = compileRules([{ pattern: 'git push', action: 'deny' }])
+  assert.equal(evaluate(compiled, 'allow', 'git push').action, 'deny')
+  assert.equal(evaluate([{ ...compiled[0], source: 'project' }], 'allow', 'git push').source, 'project')
+})
+
+test('disabled rules with empty patterns are ignored quietly', () => {
+  const invalid = []
+  const compiled = compileRules([
+    { pattern: '', action: 'ask', enabled: false },
+    { pattern: 'git push', action: 'deny' },
+  ], rule => invalid.push(rule))
+  assert.deepEqual(invalid, [])
+  assert.equal(evaluate(compiled, 'allow', 'git push').action, 'deny')
+})

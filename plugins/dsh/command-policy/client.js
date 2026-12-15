@@ -12,15 +12,16 @@ window.__ModuleLoader__.load({
     const ACTIONS = ['ask', 'allow', 'deny']
 
     const en = {
-      summary: '{count} rules · unmatched commands: {action}',
+      summary: '{count} rules · {active} enabled · unmatched commands: {action}',
       summaryStatic: 'Command approval rules',
-      intro: 'A matching command follows its rule action: ask, allow, or deny. Patterns match the leading words of a command; * and ? are wildcards. The last matching rule wins.',
+      intro: 'A matching command follows its rule action: ask, allow, or deny. Patterns match the leading words of a command; * and ? are wildcards. The last matching rule wins. Use the switch to turn a rule off without deleting it.',
       empty: 'No rules. Unmatched commands follow the setting below.',
       add: 'Add rule',
       pattern: 'Pattern',
       patternPlaceholder: 'git commit',
       action: 'Action',
       delete: 'Delete',
+      ruleSwitch: 'Enable rule',
       defaultAction: 'Unmatched commands',
       ask: 'Ask',
       allow: 'Allow',
@@ -35,22 +36,24 @@ window.__ModuleLoader__.load({
       unavailable: 'Configuration is unavailable in this profile.',
       loading: 'Loading configuration…',
       readOnly: 'This profile does not accept configuration writes.',
-      invalidPattern: 'Every rule needs a non-empty pattern.',
+      invalidPattern: 'Every enabled rule needs a non-empty pattern.',
       saveFailed: 'Not saved. Your edits are kept and the Host values were reloaded; review them and save again.',
       saveError: 'The Host could not be reached; nothing was saved. Try again.',
       hint: 'Only bash and pwsh commands are checked; scripts, aliases, and other tools can bypass this policy. In a subagent or under a "never" approval policy, asking becomes a denial.',
+      projectHint: 'Project rules: put .dsh/command-policy.json in the project root. Its enabled rules are appended after the global rules, so they win for the same command.',
     }
 
     const zh = {
-      summary: '{count} 条规则 · 未匹配命令：{action}',
+      summary: '{count} 条规则 · {active} 条启用 · 未匹配命令：{action}',
       summaryStatic: '命令审批规则',
-      intro: '命中规则后按该规则的动作处理：询问、允许或拒绝。规则按命令开头的词匹配，* 和 ? 是通配符；最后命中的规则生效。',
+      intro: '命中规则后按该规则的动作处理：询问、允许或拒绝。规则按命令开头的词匹配，* 和 ? 是通配符；最后命中的规则生效。用开关可以停用规则而无需删除。',
       empty: '暂无规则，未匹配的命令按下面的默认动作处理。',
       add: '添加规则',
       pattern: '命令模式',
       patternPlaceholder: 'git commit',
       action: '动作',
       delete: '删除',
+      ruleSwitch: '启用规则',
       defaultAction: '未匹配的命令',
       ask: '询问',
       allow: '允许',
@@ -65,10 +68,11 @@ window.__ModuleLoader__.load({
       unavailable: '当前 profile 无法配置该插件。',
       loading: '正在加载配置…',
       readOnly: '当前 profile 不接受配置写入。',
-      invalidPattern: '每条规则的命令模式都不能为空。',
+      invalidPattern: '每条启用的规则都需要一个非空的命令模式。',
       saveFailed: '未保存。你的编辑已保留，表单已刷新为 Host 的值；请检查后重试。',
       saveError: '无法连接 Host，未保存任何内容。请重试。',
       hint: '只检查 bash 与 pwsh 命令；脚本、别名和其他工具可以绕过本策略。在子代理中或审批策略为「never」时，询问会变成拒绝。',
+      projectHint: '项目规则：在项目根目录放置 .dsh/command-policy.json，其中启用的规则会追加在全局规则之后，对同一条命令以后者为准。',
     }
 
     const styles = {
@@ -116,26 +120,50 @@ window.__ModuleLoader__.load({
     }
 
     let ruleId = 0
-    const makeRule = (pattern, action) => ({ id: `rule-${++ruleId}`, pattern, action })
+    const makeRule = (pattern, action, enabled = true) => ({ id: `rule-${++ruleId}`, pattern, action, enabled: enabled !== false })
     const actionLabel = (t, action) => (action === 'allow' ? t('allow') : action === 'deny' ? t('deny') : t('ask'))
     const isAction = value => ACTIONS.includes(value)
 
     /** Project one accepted value onto the editable shape with stable row ids. */
     const toDraft = value => {
       const rules = Array.isArray(value?.rules)
-        ? value.rules.map(rule => makeRule(typeof rule?.pattern === 'string' ? rule.pattern : '', isAction(rule?.action) ? rule.action : 'ask'))
+        ? value.rules.map(rule => makeRule(
+          typeof rule?.pattern === 'string' ? rule.pattern : '',
+          isAction(rule?.action) ? rule.action : 'ask',
+          rule?.enabled !== false,
+        ))
         : []
       return { rules, defaultAction: isAction(value?.defaultAction) ? value.defaultAction : 'allow' }
     }
 
     const sameRules = (left, right) => left.length === right.length
-      && left.every((rule, index) => rule.pattern === right[index].pattern && rule.action === right[index].action)
+      && left.every((rule, index) => rule.pattern === right[index].pattern
+        && rule.action === right[index].action
+        && rule.enabled === right[index].enabled)
 
     const controlStyle = (base, disabled) => (disabled ? { ...base, opacity: 0.5, cursor: 'default' } : { ...base, cursor: 'pointer' })
+    const switchStyle = (checked, disabled) => ({
+      boxSizing: 'border-box', position: 'relative', flex: '0 0 auto', width: '36px', height: '20px', padding: '2px',
+      border: '0', borderRadius: '999px',
+      background: checked ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l3)',
+      cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.5 : 1,
+    })
+    const thumbStyle = checked => ({
+      display: 'block', width: '16px', height: '16px', borderRadius: '50%',
+      background: checked ? 'var(--dsw-alias-label-primary-foreground)' : 'var(--dsw-alias-switch-thumb)',
+      transform: checked ? 'translateX(16px)' : 'none', transition: 'transform 120ms ease',
+    })
 
     function RuleRow(props) {
       const { rule, index, disabled, invalid, t, onChange, onRemove } = props
+      const enabled = rule.enabled !== false
       return h('div', { style: styles.row },
+        h('button', {
+          type: 'button', role: 'switch', 'aria-checked': enabled,
+          'aria-label': `${t('ruleSwitch')} ${index + 1}`, title: t('ruleSwitch'), disabled,
+          style: switchStyle(enabled, disabled),
+          onClick: () => { onChange(index, { ...rule, enabled: !enabled }) },
+        }, h('span', { style: thumbStyle(enabled) })),
         h('input', {
           type: 'text', 'aria-label': `${t('pattern')} ${index + 1}`, 'aria-invalid': invalid || undefined,
           value: rule.pattern, placeholder: t('patternPlaceholder'), disabled,
@@ -170,7 +198,11 @@ window.__ModuleLoader__.load({
 
       if (view === 'summary') {
         if (form === undefined || state === undefined || state.status !== 'ready') return t('summaryStatic')
-        return t('summary', { count: accepted.rules.length, action: actionLabel(t, accepted.defaultAction) })
+        return t('summary', {
+          count: accepted.rules.length,
+          active: accepted.rules.filter(rule => rule.enabled !== false).length,
+          action: actionLabel(t, accepted.defaultAction),
+        })
       }
       if (form === undefined || state === undefined) return h('p', { style: styles.hint }, t('loading'))
       if (state.status === 'unavailable') return h('p', { style: styles.hint }, t('unavailable'))
@@ -205,8 +237,12 @@ window.__ModuleLoader__.load({
       }
       const save = async () => {
         if (disabled) return
-        const trimmed = current.rules.map(rule => ({ pattern: rule.pattern.trim(), action: rule.action }))
-        const invalid = trimmed.flatMap((rule, index) => (rule.pattern === '' ? [index] : []))
+        const trimmed = current.rules.map(rule => ({
+          pattern: rule.pattern.trim(),
+          action: rule.action,
+          enabled: rule.enabled !== false,
+        }))
+        const invalid = trimmed.flatMap((rule, index) => (rule.enabled && rule.pattern === '' ? [index] : []))
         if (invalid.length > 0) {
           setInvalidRows(invalid)
           setError(t('invalidPattern'))
@@ -301,7 +337,8 @@ window.__ModuleLoader__.load({
             confirmReset ? t('confirmRestore') : t('restore'))),
         confirmReset ? h('p', { style: styles.warning }, t('confirmRestoreHint')) : null,
         state.writable === false ? h('p', { style: styles.hint }, t('readOnly')) : null,
-        h('p', { style: styles.hint }, t('hint')))
+        h('p', { style: styles.hint }, t('hint')),
+        h('p', { style: styles.hint }, t('projectHint')))
     }
 
     return {
