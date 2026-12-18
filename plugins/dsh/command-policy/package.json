@@ -2,7 +2,7 @@
   "name": "@jackie/dsh-command-policy",
   "version": "0.1.0",
   "private": true,
-  "description": "Ask the user before matching shell commands run; toggle global rules on the plugin's row page and add project-level rules in the project's .dsh/command-policy.json.",
+  "description": "Ask the user before matching shell commands run; deny rules can explain the refusal to the model; rules are edited on the plugin's row page and project rules live in .dsh/command-policy.json.",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -12,6 +12,7 @@
   "files": [
     "index.js",
     "matcher.js",
+    "denial.js",
     "project-policy.js",
     "client.js",
     "cordis.patch.yml",

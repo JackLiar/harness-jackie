@@ -17,7 +17,8 @@ project-level rules can be added in the project's `.dsh/command-policy.json`.
    apply on the next tool call; no restart is needed.
 
 Each rule is a `pattern`, an `action`, and an on/off switch (the config's
-`enabled`, `true` by default):
+`enabled`, `true` by default); a `deny` rule can also carry an optional
+`reason` (see "Rejection reasons" below):
 
 | Action | Behavior |
 |---|---|
@@ -33,6 +34,28 @@ rules (the git commands above); unmatched commands default to `allow`.
   takes no part in matching; switching it back on restores it without retyping.
 - A switched-off rule may temporarily have no pattern; it needs a non-empty
   `pattern` before it can be switched back on and saved.
+
+### Rejection reasons
+
+A rule whose action is `deny` may also carry an optional **rejection reason**,
+entered in a multi-line field under the rule on its configuration page. When the
+command is blocked automatically, it does not run, and the reason is placed in
+the tool failure the model receives, together with an instruction to change its
+approach and keep going instead of repeating the command or trying to work
+around the rule; it should involve the user only when no alternative can
+satisfy the reason. Rules without a reason keep the original refusal text
+(do not retry; ask the user to run it or explain why).
+
+- The reason is used only when `action` is `deny`; a reason on an `ask` or
+  `allow` rule is ignored and dropped when the rules are saved. The
+  unmatched-command `defaultAction` is not a rule and has no reason field.
+- Leading and trailing whitespace is trimmed; at most 500 characters are kept
+  and longer text is truncated (the configuration field also stops at 500).
+- The reason may contain line breaks and becomes plain text in the model
+  conversation; do not put anything there you would not show the model.
+- When an `ask` rule is denied automatically in a subagent or under the `never`
+  approval policy, the model sees DSH's own generic refusal text; the plugin
+  does not carry the rule's reason into that path.
 
 ## Matching
 
@@ -58,7 +81,7 @@ at its root to extend the policy for that project:
 ```json
 {
   "rules": [
-    { "pattern": "npm publish", "action": "deny" },
+    { "pattern": "npm publish", "action": "deny", "reason": "Publishing is done by the user by hand; just commit the code when done." },
     { "pattern": "git push --force", "action": "deny", "enabled": true }
   ],
   "defaultAction": "ask"
@@ -76,7 +99,8 @@ at its root to extend the policy for that project:
   global `ask`/`deny`. A project `defaultAction` overrides the global default;
   omitting it inherits the global one.
 - Project rules have the same shape as global rules and also accept `enabled`
-  (default `true`). Omitting `rules` overrides only `defaultAction`; unknown
+  (default `true`) and `reason` (a rejection reason, used the same way as on
+  global rules). Omitting `rules` overrides only `defaultAction`; unknown
   fields are ignored.
 - The project file is read on every tool call; the parsed result is cached by
   file mtime/size, so edits apply on the next call, deleting the file returns to
@@ -97,7 +121,8 @@ at its root to extend the policy for that project:
   tools can bypass it. Keep the sandbox mode as the hard boundary.
 - Delegated child agents pin the approval policy to `never`, so an `ask` rule
   there **denies** the command instead of prompting. A session whose preset uses
-  `never` behaves the same way.
+  `never` behaves the same way. DSH generates that refusal text, so the rule's
+  `reason` is not passed to the model on this path.
 - Unattended runs (headless, unanswered scheduled tasks) fail closed.
 - Global rules are profile-wide: they cover every session and subagent of this
   profile; project rules only extend commands run locally in that project.

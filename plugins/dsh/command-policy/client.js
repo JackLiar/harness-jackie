@@ -10,6 +10,8 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const NS = '@jackie/dsh-command-policy'
     const ACTIONS = ['ask', 'allow', 'deny']
+    /** Mirrors MAX_REASON_LENGTH in matcher.js; the Host also truncates. */
+    const REASON_MAX = 500
 
     const en = {
       summary: '{count} rules · {active} enabled · unmatched commands: {action}',
@@ -26,6 +28,8 @@ window.__ModuleLoader__.load({
       ask: 'Ask',
       allow: 'Allow',
       deny: 'Deny',
+      reason: 'Reject reason',
+      reasonPlaceholder: 'Why is this refused, and what should the model do instead? (optional)',
       save: 'Save',
       saving: 'Saving…',
       cancel: 'Cancel',
@@ -41,6 +45,7 @@ window.__ModuleLoader__.load({
       saveError: 'The Host could not be reached; nothing was saved. Try again.',
       hint: 'Only bash and pwsh commands are checked; scripts, aliases, and other tools can bypass this policy. In a subagent or under a "never" approval policy, asking becomes a denial.',
       projectHint: 'Project rules: put .dsh/command-policy.json in the project root. Its enabled rules are appended after the global rules, so they win for the same command.',
+      reasonHint: 'A reason on a deny rule is sent to the model with the blocked tool call, so it can change its approach and continue instead of stopping to ask. Leading and trailing whitespace is trimmed and at most 500 characters are kept. Rules without a reason keep the default refusal text.',
     }
 
     const zh = {
@@ -58,6 +63,8 @@ window.__ModuleLoader__.load({
       ask: '询问',
       allow: '允许',
       deny: '拒绝',
+      reason: '拒绝理由',
+      reasonPlaceholder: '为什么拒绝，以及希望模型怎么做（可选）',
       save: '保存',
       saving: '保存中…',
       cancel: '取消',
@@ -73,6 +80,7 @@ window.__ModuleLoader__.load({
       saveError: '无法连接 Host，未保存任何内容。请重试。',
       hint: '只检查 bash 与 pwsh 命令；脚本、别名和其他工具可以绕过本策略。在子代理中或审批策略为「never」时，询问会变成拒绝。',
       projectHint: '项目规则：在项目根目录放置 .dsh/command-policy.json，其中启用的规则会追加在全局规则之后，对同一条命令以后者为准。',
+      reasonHint: '拒绝规则填写的理由会随被拦截的工具调用一起发给模型，让它据此换一种做法继续，而不是停下来等你。理由会去掉首尾空白，最多保留 500 个字符。没填理由的规则保持原来的拒绝文本。',
     }
 
     const styles = {
@@ -118,9 +126,16 @@ window.__ModuleLoader__.load({
         '[data-command-policy] input:disabled, [data-command-policy] select:disabled, [data-command-policy] button:disabled { opacity: 0.5; cursor: default; }',
       ].join('\n'),
     }
+    styles.ruleBlock = { display: 'flex', flexDirection: 'column', gap: '4px' }
+    styles.reasonRow = { display: 'flex', flexDirection: 'column', gap: '4px', marginLeft: '44px' }
+    styles.reasonLabel = { color: 'var(--dsw-alias-label-secondary)', fontSize: '12px' }
+    styles.reasonInput = { ...styles.input, resize: 'vertical', minHeight: '52px', lineHeight: 1.5 }
 
     let ruleId = 0
-    const makeRule = (pattern, action, enabled = true) => ({ id: `rule-${++ruleId}`, pattern, action, enabled: enabled !== false })
+    const makeRule = (pattern, action, enabled = true, reason = '') => ({
+      id: `rule-${++ruleId}`, pattern, action, enabled: enabled !== false,
+      reason: typeof reason === 'string' ? reason : '',
+    })
     const actionLabel = (t, action) => (action === 'allow' ? t('allow') : action === 'deny' ? t('deny') : t('ask'))
     const isAction = value => ACTIONS.includes(value)
 
@@ -131,15 +146,28 @@ window.__ModuleLoader__.load({
           typeof rule?.pattern === 'string' ? rule.pattern : '',
           isAction(rule?.action) ? rule.action : 'ask',
           rule?.enabled !== false,
+          rule?.reason,
         ))
         : []
       return { rules, defaultAction: isAction(value?.defaultAction) ? value.defaultAction : 'allow' }
     }
 
+    /** The wire shape of the rules; a reason is kept only on a deny rule. */
+    const toWire = rules => rules.map(rule => {
+      const normalized = {
+        pattern: rule.pattern.trim(),
+        action: rule.action,
+        enabled: rule.enabled !== false,
+      }
+      const reason = rule.action === 'deny' && typeof rule.reason === 'string' ? rule.reason.trim() : ''
+      return reason === '' ? normalized : { ...normalized, reason }
+    })
+
     const sameRules = (left, right) => left.length === right.length
       && left.every((rule, index) => rule.pattern === right[index].pattern
         && rule.action === right[index].action
-        && rule.enabled === right[index].enabled)
+        && rule.enabled === right[index].enabled
+        && (rule.reason ?? '') === (right[index].reason ?? ''))
 
     const controlStyle = (base, disabled) => (disabled ? { ...base, opacity: 0.5, cursor: 'default' } : { ...base, cursor: 'pointer' })
     const switchStyle = (checked, disabled) => ({
@@ -157,29 +185,43 @@ window.__ModuleLoader__.load({
     function RuleRow(props) {
       const { rule, index, disabled, invalid, t, onChange, onRemove } = props
       const enabled = rule.enabled !== false
-      return h('div', { style: styles.row },
-        h('button', {
-          type: 'button', role: 'switch', 'aria-checked': enabled,
-          'aria-label': `${t('ruleSwitch')} ${index + 1}`, title: t('ruleSwitch'), disabled,
-          style: switchStyle(enabled, disabled),
-          onClick: () => { onChange(index, { ...rule, enabled: !enabled }) },
-        }, h('span', { style: thumbStyle(enabled) })),
-        h('input', {
-          type: 'text', 'aria-label': `${t('pattern')} ${index + 1}`, 'aria-invalid': invalid || undefined,
-          value: rule.pattern, placeholder: t('patternPlaceholder'), disabled,
-          style: invalid ? { ...styles.input, borderColor: 'var(--dsw-alias-state-error-primary)' } : { ...styles.input, opacity: disabled ? 0.5 : 1 },
-          onChange: event => { onChange(index, { ...rule, pattern: event.target.value }) },
-        }),
-        h('select', {
-          'aria-label': `${t('action')} ${index + 1}`, value: rule.action, disabled,
-          style: disabled ? { ...styles.select, opacity: 0.5 } : styles.select,
-          onChange: event => { onChange(index, { ...rule, action: event.target.value }) },
-        }, ACTIONS.map(action => h('option', { key: action, value: action }, actionLabel(t, action)))),
-        h('button', {
-          type: 'button', 'aria-label': `${t('delete')} ${index + 1}`, disabled,
-          style: controlStyle(styles.danger, disabled),
-          onClick: () => { onRemove(index) },
-        }, t('delete')))
+      return h('div', { style: styles.ruleBlock },
+        h('div', { style: styles.row },
+          h('button', {
+            type: 'button', role: 'switch', 'aria-checked': enabled,
+            'aria-label': `${t('ruleSwitch')} ${index + 1}`, title: t('ruleSwitch'), disabled,
+            style: switchStyle(enabled, disabled),
+            onClick: () => { onChange(index, { ...rule, enabled: !enabled }) },
+          }, h('span', { style: thumbStyle(enabled) })),
+          h('input', {
+            type: 'text', 'aria-label': `${t('pattern')} ${index + 1}`, 'aria-invalid': invalid || undefined,
+            value: rule.pattern, placeholder: t('patternPlaceholder'), disabled,
+            style: invalid ? { ...styles.input, borderColor: 'var(--dsw-alias-state-error-primary)' } : { ...styles.input, opacity: disabled ? 0.5 : 1 },
+            onChange: event => { onChange(index, { ...rule, pattern: event.target.value }) },
+          }),
+          h('select', {
+            'aria-label': `${t('action')} ${index + 1}`, value: rule.action, disabled,
+            style: disabled ? { ...styles.select, opacity: 0.5 } : styles.select,
+            onChange: event => { onChange(index, { ...rule, action: event.target.value }) },
+          }, ACTIONS.map(action => h('option', { key: action, value: action }, actionLabel(t, action)))),
+          h('button', {
+            type: 'button', 'aria-label': `${t('delete')} ${index + 1}`, disabled,
+            style: controlStyle(styles.danger, disabled),
+            onClick: () => { onRemove(index) },
+          }, t('delete'))),
+        rule.action === 'deny' ? h('div', { style: styles.reasonRow },
+          h('label', {
+            htmlFor: `dsh-command-policy-reason-${index + 1}`,
+            style: styles.reasonLabel,
+          }, t('reason')),
+          h('textarea', {
+            id: `dsh-command-policy-reason-${index + 1}`,
+            'aria-label': `${t('reason')} ${index + 1}`,
+            rows: 2, maxLength: REASON_MAX,
+            value: rule.reason, placeholder: t('reasonPlaceholder'), disabled,
+            style: disabled ? { ...styles.reasonInput, opacity: 0.5 } : styles.reasonInput,
+            onChange: event => { onChange(index, { ...rule, reason: event.target.value }) },
+          })) : null)
     }
 
     function CommandPolicyPage(props) {
@@ -237,11 +279,7 @@ window.__ModuleLoader__.load({
       }
       const save = async () => {
         if (disabled) return
-        const trimmed = current.rules.map(rule => ({
-          pattern: rule.pattern.trim(),
-          action: rule.action,
-          enabled: rule.enabled !== false,
-        }))
+        const trimmed = toWire(current.rules)
         const invalid = trimmed.flatMap((rule, index) => (rule.enabled && rule.pattern === '' ? [index] : []))
         if (invalid.length > 0) {
           setInvalidRows(invalid)
@@ -249,7 +287,7 @@ window.__ModuleLoader__.load({
           return
         }
         const operations = []
-        if (!sameRules(trimmed, accepted.rules)) operations.push({ op: 'set', path: ['rules'], value: trimmed })
+        if (!sameRules(trimmed, toWire(accepted.rules))) operations.push({ op: 'set', path: ['rules'], value: trimmed })
         if (current.defaultAction !== accepted.defaultAction) {
           operations.push({ op: 'set', path: ['defaultAction'], value: current.defaultAction })
         }
@@ -337,6 +375,7 @@ window.__ModuleLoader__.load({
             confirmReset ? t('confirmRestore') : t('restore'))),
         confirmReset ? h('p', { style: styles.warning }, t('confirmRestoreHint')) : null,
         state.writable === false ? h('p', { style: styles.hint }, t('readOnly')) : null,
+        h('p', { style: styles.hint }, t('reasonHint')),
         h('p', { style: styles.hint }, t('hint')),
         h('p', { style: styles.hint }, t('projectHint')))
     }

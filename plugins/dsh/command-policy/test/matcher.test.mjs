@@ -5,7 +5,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeCommand, compileRules, evaluate } from '../matcher.js'
+import { MAX_REASON_LENGTH, analyzeCommand, compileRules, evaluate } from '../matcher.js'
 
 /** Every candidate the analyzer sees, rendered as one space-joined string, deduplicated. */
 const candidates = command => [...new Set(analyzeCommand(command).map(tokens => tokens.join(' ')))]
@@ -146,4 +146,37 @@ test('disabled rules with empty patterns are ignored quietly', () => {
   ], rule => invalid.push(rule))
   assert.deepEqual(invalid, [])
   assert.equal(evaluate(compiled, 'allow', 'git push').action, 'deny')
+})
+
+test('a matched rule carries its trimmed refusal reason', () => {
+  const rules = [{ pattern: 'git push', action: 'deny', reason: '  只允许用户自己推送。  ' }]
+  const hit = effective(rules, 'git push')
+  assert.equal(hit.action, 'deny')
+  assert.equal(hit.reason, '只允许用户自己推送。')
+  assert.equal('reason' in effective(rules, 'git status'), false)
+})
+
+test('the last matching rule decides the reason', () => {
+  const rules = [
+    { pattern: 'git push', action: 'deny', reason: 'first' },
+    { pattern: 'git push origin main', action: 'deny', reason: 'second' },
+    { pattern: 'git push origin main --dry-run', action: 'allow' },
+  ]
+  assert.equal(effective(rules, 'git push').reason, 'first')
+  assert.equal(effective(rules, 'git push origin main').reason, 'second')
+  assert.equal('reason' in effective(rules, 'git push origin main --dry-run'), false)
+})
+
+test('reasons are normalized, bounded, and unusable values are ignored', () => {
+  const long = 'x'.repeat(MAX_REASON_LENGTH + 100)
+  const compiled = compileRules([
+    { pattern: 'npm publish', action: 'deny', reason: `  ${long}  ` },
+    { pattern: 'npm pack', action: 'deny', reason: 42 },
+    { pattern: 'npm test', action: 'deny', reason: '   ' },
+  ])
+  const bounded = evaluate(compiled, 'allow', 'npm publish').reason
+  assert.equal(bounded.length, MAX_REASON_LENGTH)
+  assert.ok(bounded.endsWith('…'))
+  assert.equal('reason' in evaluate(compiled, 'allow', 'npm pack'), false)
+  assert.equal('reason' in evaluate(compiled, 'allow', 'npm test'), false)
 })

@@ -10,6 +10,9 @@
 /** The three rule actions, in the order the Settings page offers them. */
 export const ACTIONS = ['ask', 'allow', 'deny']
 
+/** Longest user-written refusal reason kept on a rule; longer text is truncated. */
+export const MAX_REASON_LENGTH = 500
+
 /** Shells whose `-c` argument is another command this policy analyzes. */
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh'])
 
@@ -493,6 +496,20 @@ function tokenRegExp(token) {
 }
 
 /**
+ * Normalize a user-written refusal reason: trim it, treat a blank or
+ * non-string value as absent, and bound the length kept for the prompt.
+ * @param value - raw `reason` field from a rule.
+ * @returns the normalized reason, or undefined when the rule has none.
+ */
+export function normalizeReason(value) {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (trimmed === '') return undefined
+  if (trimmed.length <= MAX_REASON_LENGTH) return trimmed
+  return `${trimmed.slice(0, MAX_REASON_LENGTH - 1)}…`
+}
+
+/**
  * Drop rules a hand-edited configuration made unusable, keeping declaration order.
  * @param rules - raw rule entries.
  * @param onInvalid - optional callback receiving each rejected entry.
@@ -515,7 +532,13 @@ export function compileRules(rules, onInvalid) {
       onInvalid?.(rule)
       continue
     }
-    compiled.push({ pattern, action, tokens: pattern.split(/\s+/).map(tokenRegExp) })
+    const reason = normalizeReason(rule.reason)
+    compiled.push({
+      pattern,
+      action,
+      ...(reason === undefined ? {} : { reason }),
+      tokens: pattern.split(/\s+/).map(tokenRegExp),
+    })
   }
   return compiled
 }
@@ -532,7 +555,8 @@ function matches(candidate, patternTokens) {
  * @param defaultAction - action for commands no rule matches.
  * @param command - raw command text.
  * @param depth - maximum nested-command depth.
- * @returns the effective action, the matched rule pattern, and its optional source, if any.
+ * @returns the effective action, the matched rule pattern, its optional source,
+ *   and the matched rule's optional refusal reason.
  */
 export function evaluate(compiled, defaultAction, command, depth = 3) {
   const candidates = analyzeCommand(command, depth)
@@ -540,6 +564,13 @@ export function evaluate(compiled, defaultAction, command, depth = 3) {
   for (const rule of compiled) {
     if (candidates.some(candidate => matches(candidate, rule.tokens))) matched = rule
   }
-  if (matched !== undefined) return { action: matched.action, pattern: matched.pattern, source: matched.source }
+  if (matched !== undefined) {
+    return {
+      action: matched.action,
+      pattern: matched.pattern,
+      source: matched.source,
+      ...(matched.reason === undefined ? {} : { reason: matched.reason }),
+    }
+  }
   return { action: ACTIONS.includes(defaultAction) ? defaultAction : 'ask', pattern: undefined }
 }

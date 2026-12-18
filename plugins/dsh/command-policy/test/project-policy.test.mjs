@@ -194,3 +194,17 @@ test('invalid project rules warn once and valid rules still apply', () => {
   loader(root)
   assert.equal(warnings.length, 1)
 })
+
+test('project rules carry their refusal reason into evaluation', () => {
+  const root = tempDir()
+  mkdirSync(join(root, '.git'))
+  writePolicy(root, {
+    rules: [{ pattern: 'npm publish', action: 'deny', reason: '发布由用户手动执行。' }],
+  })
+  const loader = createProjectPolicyLoader(() => {})
+  const project = loader(root)
+  assert.equal(project.rules.length, 1)
+  const hit = evaluate(compileRules(project.rules), 'allow', 'npm publish')
+  assert.equal(hit.action, 'deny')
+  assert.equal(hit.reason, '发布由用户手动执行。')
+})

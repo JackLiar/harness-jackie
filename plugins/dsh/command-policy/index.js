@@ -7,6 +7,7 @@
 
 import z from '@deepseek-ai/schemastery'
 import { ACTIONS, compileRules, evaluate } from './matcher.js'
+import { denialMessage, preview, rulePhrase } from './denial.js'
 import { createProjectPolicyLoader, resolveCommandDirectory } from './project-policy.js'
 
 /** The shipped default rules: history and remote changes stay the user's call. */
@@ -25,6 +26,7 @@ const Rule = z.object({
   pattern: z.string().required(),
   action: Action.required(),
   enabled: z.boolean().default(true),
+  reason: z.string(),
 })
 
 /** The plugin Config: live-editable rules plus the static tool list. */
@@ -36,11 +38,6 @@ export const Config = z.object({
 
 /** Services required before the listeners mount. */
 export const inject = ['tools']
-
-/** Keep the model-facing and prompt-facing text bounded for long commands. */
-function preview(command, limit = 300) {
-  return command.length <= limit ? command : `${command.slice(0, limit)}…`
-}
 
 /**
  * Mount the guard and the approval gate.
@@ -115,16 +112,8 @@ export function apply(ctx, config) {
     if (typeof args.command !== 'string' || args.command.trim() === '') return undefined
     const command = args.command.trim()
     const policy = policyFor(exec)
-    const { action, pattern, source } = evaluate(policy.rules, policy.defaultAction, command)
-    return { action, pattern, source, command }
-  }
-
-  /** A human-readable origin for a matched rule, or the default action. */
-  const rulePhrase = hit => {
-    if (hit.pattern === undefined) return 'the default action'
-    if (hit.source === 'project') return `the project rule "${hit.pattern}"`
-    if (hit.source === 'global') return `the global rule "${hit.pattern}"`
-    return `the rule "${hit.pattern}"`
+    const { action, pattern, source, reason } = evaluate(policy.rules, policy.defaultAction, command)
+    return { action, pattern, source, reason, command }
   }
 
   /** Localized rule origin, when the rule comes from a named policy layer. */
@@ -138,9 +127,8 @@ export function apply(ctx, config) {
   ctx.tools.guard(exec => {
     const hit = hitOf(exec)
     if (hit === undefined || hit.action !== 'deny') return undefined
-    const matched = hit.pattern === undefined ? 'by the default action' : `matches ${rulePhrase(hit)}`
     return {
-      reason: `Command policy blocked this command: "${preview(hit.command)}" ${matched}. Do not retry it; ask the user to run it or explain why.`,
+      reason: denialMessage(hit),
       info: { name: 'CommandPolicyDenied', code: 'COMMAND_POLICY_DENIED' },
     }
   })

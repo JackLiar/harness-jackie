@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "命令策略",
-    "description": "命中规则的 shell 命令在执行前请求你批准。规则可逐条启用或停用；默认对 git commit、git push、git merge、git rebase 询问，并可在项目根目录的 .dsh/command-policy.json 中追加项目级规则。",
+    "description": "命中规则的 shell 命令在执行前请求你批准。规则可逐条启用或停用；拒绝规则可以填写理由，理由会随被拒绝的调用一起告诉模型。默认对 git commit、git push、git merge、git rebase 询问，并可在项目根目录的 .dsh/command-policy.json 中追加项目级规则。",
     "detail": "README.md"
   }
 }
