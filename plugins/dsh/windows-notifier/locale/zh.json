@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Windows 通知",
+    "description": "在 Windows 或 WSL 中运行的 DSH 需要审批、等待回答/计划评审或回合结束时弹出 Windows toast 通知；通知动作可尝试打开对应会话页面。",
+    "detail": "README.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Windows notifications",
+    "description": "Shows approvals, user questions, plan reviews, and finished turns as Windows toast notifications from the Windows or WSL DSH host; a notification action can open the matching Session page.",
+    "detail": "README.en.md"
+  }
+}

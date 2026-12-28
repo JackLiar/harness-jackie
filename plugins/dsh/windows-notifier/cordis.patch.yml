@@ -1,0 +1,3 @@
+- insert:
+    - id: windows-notifier
+      name: '@jackie/dsh-windows-notifier'

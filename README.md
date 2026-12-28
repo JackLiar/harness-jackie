@@ -7,6 +7,7 @@ plugins/
 ├── dsh/            # DeepSeek Harness (dsh) 的 bundle
 │   ├── command-policy/
 │   ├── gnome-notifier/
+│   ├── windows-notifier/  # Windows toast 通知（Windows 与 WSL Host 都可投递到 Windows）
 │   ├── colibri-theme/   # colibri.vim（Helix 默认）配色的 Web 主题
 │   └── session-delete/  # 侧栏永久删除会话
 └── opencode/       # opencode 插件（dsh 不会加载）
