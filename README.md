@@ -18,6 +18,9 @@ extensions/
 
 ## DeepSeek Harness 插件
 
+当前插件要求 DSH 0.4.0-rc.1 及以上 0.4.x（各包 `engines.dsh` 为 `^0.4.0-rc.1`），
+不再兼容 DSH 0.2/0.3。
+
 `plugins/dsh/` 下的每个目录都是独立的 bundle 包：声明 `dsh.bundle.patch`（插入插件 row 的 Loader 补丁），需要浏览器界面时再声明 `dsh.client`；不含构建步骤，也没有运行时依赖。会 import dsh 随包发行的 Host 插件要把它们写进 `peerDependencies`：
 
 - 从 registry 或 Git 安装时，包落在 profile 自己的包作用域里，dsh 安装目录会自动提供这些包。

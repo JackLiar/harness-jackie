@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DeleteError, isSessionId, parseDeleteRequest, sessionDirectory } from '../session-path.js'
+import {
+  DeleteError,
+  deletionIncludesSession,
+  isSessionId,
+  parseDeleteRequest,
+  sessionDirectory,
+} from '../session-path.js'
 
 const id = 'session-1bd975a8-3130-48c3-93a7-f28b525242d5'
 const subagentId = '055f6356-b2ad-4228-b48a-1c6705268559'
@@ -60,13 +66,42 @@ test('validates a delete request and rejects a self-delete', () => {
   assert.throws(() => parseDeleteRequest(null), DeleteError)
 })
 
-test('recognizes store Session ids', () => {
+test('accepts any non-path Session id shape', () => {
   assert.equal(isSessionId(id), true)
   assert.equal(isSessionId('session-1'), true)
   assert.equal(isSessionId(subagentId), true)
   assert.equal(isSessionId('055F6356-B2AD-4228-B48A-1C6705268559'), true)
-  assert.equal(isSessionId('not-a-session'), false)
+  assert.equal(isSessionId('not-a-session'), true)
+  assert.equal(isSessionId('future-shape'), true)
+  assert.equal(isSessionId('x'.repeat(160)), true)
+})
+
+test('rejects empty, oversized, path, and control-character Session ids', () => {
   assert.equal(isSessionId(''), false)
   assert.equal(isSessionId('../session-1'), false)
   assert.equal(isSessionId('session-1/../../etc/passwd'), false)
+  assert.equal(isSessionId('session\\1'), false)
+  assert.equal(isSessionId('session\n1'), false)
+  assert.equal(isSessionId('.'), false)
+  assert.equal(isSessionId('..'), false)
+  assert.equal(isSessionId('x'.repeat(161)), false)
+  assert.equal(isSessionId(undefined), false)
+})
+
+test('current-session guard follows only subagent and side descendants', () => {
+  const headers = [
+    { id: 'root' },
+    { id: 'sub', parentSession: 'root', origin: 'subagent' },
+    { id: 'side', parentSession: 'root', origin: 'side' },
+    { id: 'subsub', parentSession: 'sub', origin: 'subagent' },
+    { id: 'fork', parentSession: 'root' },
+    { id: 'rewind', parentSession: 'root', origin: 'rewind' },
+  ]
+  assert.equal(deletionIncludesSession('root', 'root', headers), true)
+  assert.equal(deletionIncludesSession('root', 'sub', headers), true)
+  assert.equal(deletionIncludesSession('root', 'side', headers), true)
+  assert.equal(deletionIncludesSession('root', 'subsub', headers), true)
+  assert.equal(deletionIncludesSession('root', 'fork', headers), false)
+  assert.equal(deletionIncludesSession('root', 'rewind', headers), false)
+  assert.equal(deletionIncludesSession('root', 'other', headers), false)
 })

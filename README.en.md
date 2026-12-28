@@ -21,6 +21,9 @@ extensions/
 
 ## DeepSeek Harness plugins
 
+These plugins require DSH 0.4.0-rc.1 or later in the 0.4.x line (`engines.dsh` is
+`^0.4.0-rc.1`); DSH 0.2/0.3 are no longer supported.
+
 Every directory under `plugins/dsh/` is a standalone bundle package: it declares
 `dsh.bundle.patch` (the Loader patch that inserts its rows), may declare
 `dsh.client` for a browser half, and contains no build step and no runtime

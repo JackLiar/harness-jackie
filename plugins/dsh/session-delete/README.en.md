@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-Permanently delete a DSH Session from the sidebar. A trash button appears after Archive in the row hover strip, and the same action sits after Archive in the context menu; both ask for confirmation and then remove the Session's log directory.
+Permanently delete a DSH Session from the sidebar: the trash button after Archive and the matching context-menu item are unchanged, but confirmation now calls DSH's official `workspaceRegistry.deleteSession()`. DSH 0.4 provides the deletion API without a built-in Session delete button, so this plugin supplies that UI.
 
 ## Entry points
 
@@ -12,11 +12,13 @@ Permanently delete a DSH Session from the sidebar. A trash button appears after 
 
 ## Behavior
 
-- **Cold Session** (no resident Agent): stop/archive → delete `~/.dsh/sessions/<cwd>/<sessionId>/` → unarchive → remove from the list. Immediate and irreversible.
-- **Session with a resident Agent (including running work)**: stop and archive first, remove the row immediately, and write `.dsh-delete-pending` inside its directory. The plugin removes the directory on the **next DSH start**. Unarchiving the Session before that restart cancels the deletion and keeps the log.
-- The current Session is never routed through either path.
-- Only the **Session log directory** is deleted; attachments, workspace files, Git worktrees, and subagent session logs are not (worktrees are reclaimed by the archive flow).
-- The search index reconciles on the next search; the sidebar list scans persistence, so a deleted Session does not return after refresh or restart.
+- Deletion goes through DSH's `workspaceRegistry.deleteSession()`: running Sessions/Agents are stopped and released first, then the stored history and the Workspace registry records are removed. The root Session's subagent and side-chat descendants are removed with it, following DSH's official semantics.
+- Running Sessions no longer need a restart or deferred cleanup; confirmation starts the official deletion flow immediately.
+- The Session currently being viewed is never deleted; when a target's deletion set would include the current Session (for example, the current Session is one of its subagents), the entry is hidden and the Host refuses it too.
+- If another process owns the Session, the persistence backend cannot delete Sessions, the release times out, or a write lock remains held, the deletion is refused with an error instead of reporting success.
+- Markers left by older plugin versions (`.dsh-delete-pending`) are migrated when the plugin starts: archived Sessions are deleted through the official API, and unarchived Sessions only lose the marker.
+- Attachments, workspace files, and Git worktrees are not deleted with the Session; subagent and side-chat logs are deleted with their root Session.
+- Deletion is irreversible; use Archive to hide a Session instead.
 
 ## Install
 
@@ -34,26 +36,26 @@ Enable it on the Plugins page, then **refresh the page** (the Client bundle must
 
 ## Security
 
-- The Client calls `POST /__jackie/session-delete` from the authenticated same-origin page; the Host checks it with `ctx.connection.admit(req)`.
-- The Host only deletes a persistence-reported directory whose name exactly matches the Session id, and rejects roots, relative paths, and mismatched directories.
+- The Client calls `POST /__jackie/session-delete` from the authenticated same-origin page; the WebServer enforces `auth: 'required'` before dispatch, and the Host has no old `connection.admit(req)` fallback.
+- The Host only passes the Session id to DSH's official deletion entry point. DSH validates existence, origin, backend support, and write locks; the plugin no longer joins or deletes Session directories itself.
 - Deletion is irreversible; use Archive for a reversible hide.
 
 ## Compatibility
 
-- **DSH 0.3.0+**: the WebServer authenticates before dispatch and passes the `peer` as the handler's third argument; the plugin uses it and no longer calls `connection.admit()` on the `IncomingMessage`.
-- **DSH 0.2.x**: older carriers pass no `peer`, so the plugin falls back to the original `connection.admit(req)` check.
-- **0.3.0 bare-UUID Sessions**: subagent Sessions use a bare UUID instead of a `session-` prefix; the delete endpoint and directory guard accept both `session-<suffix>` and bare UUIDs, and the directory name must still exactly match the Session id.
-- A deletion that returns an **empty 400** right after upgrading to 0.3.0 is this authentication-parameter mismatch; the current code handles it.
+- Requires DSH 0.4.0-rc.1 or later in the 0.4.x line (`engines.dsh` in `package.json`).
+- Uses the 0.4 `workspaceRegistry.deleteSession()`; DSH 0.2/0.3 are no longer supported.
+- `.dsh-delete-pending` markers from earlier versions receive one-time cleanup; new deletions never write them.
 
 ## Limits
 
-- Cleanup for resident Agents is deferred to the next DSH start because DSH exposes no public Agent disposer to plugins; deleting immediately could be overwritten by a still-resident Agent.
-- One Session at a time; subagent Sessions, attachments, and backups are out of scope.
-- Disabling or uninstalling the plugin stops queued cleanup until it is enabled again and DSH restarts.
-- Needs the Host's Node filesystem access; meaningful in the Web profile only.
+- The current Session, and any ancestor Session whose deletion would remove it, cannot be deleted.
+- Deleting a subagent while its creator still exists is refused by DSH; it is deleted with the root Session that created it.
+- Deletion is refused while another process holds the Session's write lock, and when the persistence backend does not support deletion (for example the SQLite backend).
+- If the plugin is disabled or uninstalled, legacy markers are not cleaned; enabling it again processes them at startup.
+- Meaningful in the Web profile only.
 
 ## Test
 
 ```sh
-node --test test/session-path.test.mjs
+node --test test/*.mjs
 ```

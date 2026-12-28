@@ -1,14 +1,13 @@
 /**
  * Host half of the Session delete bundle: a same-origin authenticated route
- * that permanently removes one Session's JSONL directory, with a restart-time
- * cleanup path for Sessions whose Agent is still resident.
+ * that permanently removes one Session through DSH's Workspace registry.
  */
-import { access, rm, writeFile } from 'node:fs/promises'
+import { access, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { DeleteError, DELETE_MARKER, parseDeleteRequest, sessionDirectory } from './session-path.js'
+import { DeleteError, DELETE_MARKER, deletionIncludesSession, parseDeleteRequest, sessionDirectory } from './session-path.js'
 
-/** Services the delete endpoint and startup cleanup need. */
-export const inject = ['agents', 'connection', 'sessionPersistence', 'webServer', 'workspaceRegistry']
+/** Services the delete endpoint, legacy-marker cleanup, and list bridge need. */
+export const inject = ['webServer', 'workspaceRegistry', 'sessionPersistence']
 
 /** Exact same-origin endpoint the Client half calls. */
 const ROUTE_PATH = '/__jackie/session-delete'
@@ -17,35 +16,26 @@ const ROUTE_PATH = '/__jackie/session-delete'
 const MAX_BODY_BYTES = 4096
 
 /**
- * Install startup cleanup and the delete route.
+ * Install the delete route and keep the API Session list in sync with
+ * permanent deletions.
  * @param {import('@deepseek-ai/cordis').Context} ctx - Host plugin context.
  */
 export async function apply(ctx) {
-  await cleanupQueuedDeletions(ctx)
+  // Cold Sessions have no session/disposed event; DSH announces their
+  // permanent deletion on the Workspace registry instead.
+  ctx.on('workspace/session-deleted', ({ sessionIds }) => {
+    if (!Array.isArray(sessionIds)) return
+    for (const sessionId of sessionIds) ctx.emit('api-session/removed', sessionId)
+  })
+
+  await cleanupLegacyMarkers(ctx)
   const inFlight = new Set()
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: ROUTE_PATH,
     auth: 'required',
-    handler: async (req, res, peer) => {
-      // DSH 0.3+ authenticates the route before dispatch and passes the Peer
-      // here; calling connection.admit() with the IncomingMessage would throw.
-      // Older carriers pass no Peer, so keep the legacy self-admission path.
-      if (peer === undefined) {
-        try {
-          const admission = ctx.connection.admit(req)
-          if ('rejection' in admission) {
-            res.writeHead(admission.rejection)
-            res.end(admission.rejection === 401 ? 'unauthorized' : 'forbidden')
-            return
-          }
-        } catch {
-          res.writeHead(401, { 'cache-control': 'no-store' })
-          res.end('unauthorized')
-          return
-        }
-      }
+    handler: async (req, res) => {
       if (req.method !== 'POST') {
         send(res, 405, { ok: false, error: 'method not allowed' })
         return
@@ -64,8 +54,8 @@ export async function apply(ctx) {
       }
       inFlight.add(target.sessionId)
       try {
-        const result = await deleteSession(ctx, target.sessionId, target.currentSessionId)
-        send(res, 200, { ok: true, ...result })
+        const deleted = await deleteSession(ctx, target.sessionId, target.currentSessionId)
+        send(res, 200, { ok: true, deleted })
       } catch (error) {
         sendError(res, error)
       } finally {
@@ -76,104 +66,109 @@ export async function apply(ctx) {
 }
 
 /**
- * Permanently delete one Session, or queue its directory cleanup when its Agent
- * is still resident (DSH exposes no public disposer from a plugin).
+ * Permanently delete one Session through DSH's Workspace registry. The
+ * registry stops and releases live holders, removes the stored history, and
+ * also deletes the Session's subagent and side-conversation descendants.
  * @param {import('@deepseek-ai/cordis').Context} ctx - Host context.
  * @param {string} sessionId - target Session.
  * @param {string} currentSessionId - caller's current Session.
- * @returns {Promise<{ deferred: boolean }>} whether disk cleanup was deferred.
+ * @returns {Promise<readonly string[]>} deleted Session ids, root first.
  */
 async function deleteSession(ctx, sessionId, currentSessionId) {
-  if (sessionId === currentSessionId) {
-    throw new DeleteError('不能删除当前正在查看的会话', 409)
+  if (await deletionTouchesCurrent(ctx, sessionId, currentSessionId)) {
+    throw new DeleteError('不能删除当前正在查看的会话，或包含它的会话', 409)
   }
-  const snapshot = await ctx.sessionPersistence.stat(sessionId)
-  if (snapshot === undefined) {
-    throw new DeleteError('会话不存在', 404)
-  }
-  const directory = sessionDirectory(snapshot)
-
-  // Archive first: it stops reported activity and runs worktree cleanup, and
-  // the durable archive set blocks later model steps.
-  await ctx.workspaceRegistry.archiveSession(sessionId, { stopActivity: true })
-
-  if (ctx.agents.get(sessionId) !== undefined) {
-    await stopActivity(ctx, sessionId)
-    return deferDeletion(ctx, sessionId, directory)
-  }
-
-  // Re-check immediately before rm: a Client could have opened the Session
-  // while archive was settling.
-  if (ctx.agents.get(sessionId) !== undefined) {
-    await stopActivity(ctx, sessionId)
-    return deferDeletion(ctx, sessionId, directory)
-  }
-
-  await rm(directory, { recursive: true, force: true })
-  await ctx.workspaceRegistry.unarchiveSession(sessionId)
-  ctx.emit('api-session/removed', sessionId)
-  return { deferred: false }
-}
-
-/**
- * Stop every archived Session activity family through its registered providers.
- * @param {import('@deepseek-ai/cordis').Context} ctx - Host context.
- * @param {string} sessionId - target Session.
- */
-async function stopActivity(ctx, sessionId) {
   try {
-    await ctx.parallel('workspace/session-stop', { sessionId })
+    const deleted = await ctx.workspaceRegistry.deleteSession(sessionId)
+    return Array.isArray(deleted) ? deleted : []
   } catch (error) {
-    ctx.logger.warn('session-delete: stopping "%s" failed: %s', sessionId, String(error))
+    throw deletionError(error)
   }
 }
 
 /**
- * Keep the Session archived and write a marker the next startup consumes.
+ * Whether the deletion set of `rootId` includes the Session the user is
+ * viewing. The registry does not expose its deletion-set helper, so read the
+ * known headers and apply the same documented child rule.
  * @param {import('@deepseek-ai/cordis').Context} ctx - Host context.
- * @param {string} sessionId - target Session.
- * @param {string} directory - materialized Session directory.
- * @returns {Promise<{ deferred: true }>} deferred deletion result.
+ * @param {string} rootId - Session the delete request targets.
+ * @param {string} currentId - Session the user is currently viewing.
+ * @returns {Promise<boolean>} whether the current Session would be deleted too.
  */
-async function deferDeletion(ctx, sessionId, directory) {
-  await writeFile(join(directory, DELETE_MARKER), `${Date.now()}\n`, 'utf8')
-  ctx.emit('api-session/removed', sessionId)
-  return { deferred: true }
+async function deletionTouchesCurrent(ctx, rootId, currentId) {
+  if (rootId === currentId) return true
+  const headers = []
+  try {
+    for (const snapshot of await ctx.sessionPersistence.list()) headers.push(snapshot.header)
+  } catch (error) {
+    ctx.logger.warn('session-delete: listing stored Sessions for the current-Session guard failed: %s', String(error))
+  }
+  try {
+    for (const session of ctx.get('sessions')?.list() ?? []) headers.push(session.header)
+  } catch {}
+  return deletionIncludesSession(rootId, currentId, headers)
 }
 
 /**
- * Delete Session directories whose previous request deferred cleanup. If the
- * Session was unarchived in the meantime, keep it and only clear the marker.
+ * Map a Workspace registry deletion failure to the route's HTTP status.
+ * Class identity cannot be shared across plugin bundles, so the error name
+ * decides.
+ * @param {unknown} error - failure from `workspaceRegistry.deleteSession()`.
+ * @returns {DeleteError} user-facing failure.
+ */
+function deletionError(error) {
+  const name = error !== null && typeof error === 'object' ? error.name : undefined
+  switch (name) {
+    case 'WorkspaceUnknownSessionError':
+      return new DeleteError('会话不存在', 404)
+    case 'WorkspaceSessionDeleteOriginError':
+      return new DeleteError('子代理会话只能随创建它的会话一起删除', 409)
+    case 'WorkspaceSessionDeleteUnsupportedError':
+      return new DeleteError('当前会话存储后端不支持永久删除', 409)
+    case 'WorkspaceSessionReleaseTimeoutError':
+      return new DeleteError('会话仍在停止中，请稍后重试', 409)
+    case 'SessionAlreadyOwnedError':
+      return new DeleteError('会话正被另一个进程占用，无法删除', 409)
+    case 'WorkspaceSessionDeleteFailedError':
+      return new DeleteError('删除未完成，部分会话可能仍然存在', 500)
+    default:
+      return new DeleteError('删除失败，请稍后重试', 500)
+  }
+}
+
+/**
+ * Finish a cancellation that older plugin versions deferred with a marker
+ * file. An archived Session is deleted through the same official API; an
+ * unarchived one only loses its marker.
  * @param {import('@deepseek-ai/cordis').Context} ctx - Host context.
  */
-async function cleanupQueuedDeletions(ctx) {
+async function cleanupLegacyMarkers(ctx) {
   let snapshots
   try {
     snapshots = await ctx.sessionPersistence.list()
   } catch (error) {
-    ctx.logger.warn('session-delete: startup persistence listing failed: %s', String(error))
+    ctx.logger.warn('session-delete: legacy marker listing failed: %s', String(error))
     return
   }
   for (const snapshot of snapshots) {
-    const id = snapshot.header.id
+    const id = snapshot?.header?.id
     let directory
     try {
       directory = sessionDirectory(snapshot)
     } catch {
       continue
     }
-    if (!(await exists(join(directory, DELETE_MARKER)))) continue
+    const marker = join(directory, DELETE_MARKER)
+    if (!(await exists(marker))) continue
     try {
       if (!ctx.workspaceRegistry.archivedSessionIds.includes(id)) {
-        await rm(join(directory, DELETE_MARKER), { force: true })
+        await rm(marker, { force: true })
         continue
       }
-      await rm(directory, { recursive: true, force: true })
-      await ctx.workspaceRegistry.unarchiveSession(id)
-      ctx.emit('api-session/removed', id)
-      ctx.logger.info('session-delete: removed queued Session "%s"', id)
+      await ctx.workspaceRegistry.deleteSession(id)
+      ctx.logger.info('session-delete: migrated queued deletion of Session "%s"', id)
     } catch (error) {
-      ctx.logger.warn('session-delete: queued cleanup for "%s" failed: %s', id, String(error))
+      ctx.logger.warn('session-delete: migrating queued deletion of "%s" failed: %s', id, String(error))
     }
   }
 }

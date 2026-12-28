@@ -4,6 +4,8 @@
 
 把 **[colibri.vim](https://github.com/archseer/colibri.vim)**（Helix 编辑器的默认主题）的配色做成 DSH Web 主题。启用该 bundle 后，界面会叠加 colibri 的紫/薰衣草色系；设置里的浅色/深色/跟随系统仍然有效，并分别使用 colibri 的浅色与深色变体。
 
+要求 DSH 0.4.0-rc.1 及以上 0.4.x（包清单的 `engines.dsh`）。
+
 ## 工作原理
 
 DSH 的主题层允许插件通过 `ctx.theme.overrideTokens(source, tokens)` 叠加一层 CSS 变量覆盖；每个 token 同时提供 `light`/`dark` 两个值，所以：

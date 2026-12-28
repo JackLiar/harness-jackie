@@ -6,6 +6,8 @@
 `git merge`、`git rebase` 询问。规则可在 **Plugins** 页该插件的行页面里增删改并逐条启用/停用，
 也可以在项目根目录的 `.dsh/command-policy.json` 中追加项目级规则。
 
+要求 DSH 0.4.0-rc.1 及以上 0.4.x（包清单的 `engines.dsh`）。
+
 ## 使用
 
 1. 安装并启用该 bundle（见下文）。

@@ -7,6 +7,9 @@ Ask the user before matching shell commands run. Defaults cover `git commit`,
 and switched on or off on this plugin's row page under **Plugins**, and
 project-level rules can be added in the project's `.dsh/command-policy.json`.
 
+Requires DSH 0.4.0-rc.1 or later in the 0.4.x line (see `engines.dsh` in
+`package.json`).
+
 ## Use
 
 1. Install the bundle (see below) and enable it in **Plugins**.

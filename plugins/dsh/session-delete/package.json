@@ -2,8 +2,11 @@
   "name": "@jackie/dsh-session-delete",
   "version": "0.1.0",
   "private": true,
-  "description": "Permanently delete a DSH Session from the sidebar: a trash action below Archive, confirmation, and safe cleanup for resident Agents.",
+  "description": "Permanently delete a DSH Session from the sidebar through DSH's Workspace registry: a trash action below Archive, confirmation, and removal of related Sessions.",
   "type": "module",
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

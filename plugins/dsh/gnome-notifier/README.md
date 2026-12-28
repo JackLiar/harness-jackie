@@ -2,6 +2,8 @@
 
 [English](README.en.md)
 
+要求 DSH 0.4.0-rc.1 及以上 0.4.x（包清单的 `engines.dsh`）。
+
 在 GNOME 桌面弹通知，让你切到别的工作区时也能及时看到 DeepSeek Harness 需要你处理的事：
 
 | 类型 | 触发 | 行为 |

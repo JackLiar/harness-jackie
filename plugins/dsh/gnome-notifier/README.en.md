@@ -2,6 +2,9 @@
 
 [中文](README.md)
 
+Requires DSH 0.4.0-rc.1 or later in the 0.4.x line (see `engines.dsh` in
+`package.json`).
+
 Desktop notifications from GNOME so you notice DeepSeek Harness work while you are in another workspace:
 
 | Type | Source | Behavior |

@@ -4,6 +4,9 @@
   "private": true,
   "description": "Ask the user before matching shell commands run; deny rules can explain the refusal to the model; rules are edited on the plugin's row page and project rules live in .dsh/command-policy.json.",
   "type": "module",
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

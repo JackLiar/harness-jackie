@@ -4,6 +4,9 @@
   "private": true,
   "description": "GNOME desktop notifications for approvals, user questions, and finished turns; a notification action opens the matching Session page. Linux only.",
   "type": "module",
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -13,6 +16,7 @@
     "index.js",
     "notifier.js",
     "format.js",
+    "workspace.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",

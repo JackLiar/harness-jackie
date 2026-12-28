@@ -8,6 +8,7 @@
 import z from '@deepseek-ai/schemastery'
 import { formatNotification, buildFocusUrl, approvalDetail, questionNotice, isCritical } from './format.js'
 import { createNotifier } from './notifier.js'
+import { workspaceTitleOf } from './workspace.js'
 
 /** The package's own icon, used when no icon is configured. */
 const PACKAGE_ICON = new URL('./icon.svg', import.meta.url).href
@@ -105,20 +106,11 @@ export function apply(ctx, config) {
     return typeof header === 'string' && header !== '' ? header : undefined
   }
 
-  /** The registered Workspace title containing this Session's directory. */
+  /** The registered Workspace title whose main directory is this Session's directory. */
   const workspaceOf = async session => {
     const directory = directoryOf(session)
-    const registry = ctx.get('workspaceRegistry')
-    if (directory === undefined || registry === undefined) return basenameOf(directory)
-    try {
-      const exact = registry.list().find(item => item.path === directory)
-      if (exact !== undefined) return exact.title
-    } catch {}
-    try {
-      const resolved = await registry.resolveByPath(directory)
-      if (resolved !== undefined) return resolved.title
-    } catch {}
-    return basenameOf(directory)
+    const title = await workspaceTitleOf(ctx.get('workspaceRegistry'), directory)
+    return title ?? basenameOf(directory)
   }
 
   /** Session text used beside the Workspace. */

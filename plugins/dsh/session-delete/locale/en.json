@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Delete session",
-    "description": "Permanently delete a Session log from the sidebar with confirmation. The current Session is protected; resident Agents defer cleanup to the next DSH start.",
+    "description": "Permanently delete a Session from the sidebar with confirmation. The current Session is protected; running work is stopped and the Session and its subagent/side-chat descendants are removed.",
     "detail": "README.en.md"
   }
 }

@@ -4,6 +4,9 @@
 
 The **[colibri.vim](https://github.com/archseer/colibri.vim)** palette (Helix editor's default theme) as a DSH Web theme. While this bundle is enabled it layers colibri's purple/lavender colors over the interface; Settings' light/dark/system choice still works and selects colibri's light or dark variant.
 
+Requires DSH 0.4.0-rc.1 or later in the 0.4.x line (see `engines.dsh` in
+`package.json`).
+
 ## How it works
 
 DSH's theme layer lets a plugin stack CSS-variable overrides with `ctx.theme.overrideTokens(source, tokens)`. Every token carries both a `light` and a `dark` value, so:
