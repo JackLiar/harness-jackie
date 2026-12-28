@@ -20,7 +20,9 @@ Requires DSH 0.4.0-rc.1 or later in the 0.4.x line (see `engines.dsh` in
    apply on the next tool call; no restart is needed.
 
 Each rule is a `pattern`, an `action`, and an on/off switch (the config's
-`enabled`, `true` by default); a `deny` rule can also carry an optional
+`enabled`, `true` by default). A `pattern` matches the leading words of a
+command by default, or is a regular expression when it starts with `re:`
+(see "Regular expressions" below); a `deny` rule can also carry an optional
 `reason` (see "Rejection reasons" below):
 
 | Action | Behavior |
@@ -76,6 +78,38 @@ wrappers such as `sudo`, `env`, `xargs`, `timeout`, `nohup`, `nice`, `time`,
 `eval` up to three levels deeper. Only the `bash` and `pwsh` tools (both the
 one-shot and persistent variants) are inspected.
 
+### Regular expressions
+
+A `pattern` starting with `re:` is a JavaScript regular expression tested
+directly against the raw `command` text of the tool call (leading and trailing
+whitespace trimmed). This reaches across commands in one call, for example when
+`git add` and `git commit` must not both appear:
+
+- `&&` from `git add` to `git commit`: `re:git\s+add\b.*&&.*git\s+commit\b`
+- both in the same call, in any order and joined any way:
+  `re:(?=.*git\s+add\b)(?=.*git\s+commit\b)`
+
+Regex rules compile with the fixed `s` flag (`.` crosses line breaks) and stay
+case-sensitive; `g` and `y` are not used. An unanchored expression matches
+anywhere in the text; `^` and `$` anchor the whole trimmed command, not
+individual lines. Whitespace between `re:` and the expression, and at the
+expression's ends, is trimmed. The raw text still contains wrappers (`sudo`,
+`env`), quotes, git global options such as `git -C …`, and nested `bash -c`
+commands, so the regex must cover those variants itself; use the plain word
+pattern for simple per-command rules, since it strips wrappers, normalizes git
+subcommands, and expands nested commands. Regex and word rules may be mixed in
+one table and **the last matching rule wins** for both. `re:` is a reserved
+prefix; an enabled rule with an empty or invalid regex is skipped with a
+warning (disabled rules are never compiled), and the configuration page
+validates it before saving. Regexes are user-authored and run in the Host
+process: avoid patterns with heavy backtracking.
+
+In `.dsh/command-policy.json` backslashes must be JSON-escaped (write `\\s` and
+`\\b` in the file), for example
+`{ "pattern": "re:git\\s+add\\b.*&&.*git\\s+commit\\b", "action": "deny" }`;
+invalid JSON makes the whole project policy ignored. The configuration page
+field takes a single backslash.
+
 ## Project-level policies
 
 Besides the profile's global rules, a project can add `.dsh/command-policy.json`
@@ -102,9 +136,9 @@ at its root to extend the policy for that project:
   global `ask`/`deny`. A project `defaultAction` overrides the global default;
   omitting it inherits the global one.
 - Project rules have the same shape as global rules and also accept `enabled`
-  (default `true`) and `reason` (a rejection reason, used the same way as on
-  global rules). Omitting `rules` overrides only `defaultAction`; unknown
-  fields are ignored.
+  (default `true`), `reason` (a rejection reason, used the same way as on
+  global rules), and the `re:` regex form. Omitting `rules` overrides only
+  `defaultAction`; unknown fields are ignored.
 - The project file is read on every tool call; the parsed result is cached by
   file mtime/size, so edits apply on the next call, deleting the file returns to
   global rules only, and no restart is needed.
@@ -132,6 +166,10 @@ at its root to extend the policy for that project:
 - A project policy is chosen from the command's starting directory: a `cd` into
   another repository or subdirectory inside the command string does not switch
   which project configuration applies.
+- A regex rule sees only the raw command text: it does not get the word
+  pattern's wrapper stripping, quote cleanup, git global-option skipping, or
+  nested-command expansion, so cover those variants in the regex. Regexes have
+  no timeout; a pattern with heavy backtracking can slow one tool call.
 
 ## Install
 

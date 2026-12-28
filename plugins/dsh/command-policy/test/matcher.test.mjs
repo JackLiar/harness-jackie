@@ -180,3 +180,65 @@ test('reasons are normalized, bounded, and unusable values are ignored', () => {
   assert.equal('reason' in evaluate(compiled, 'allow', 'npm pack'), false)
   assert.equal('reason' in evaluate(compiled, 'allow', 'npm test'), false)
 })
+
+test('a re: pattern is a regular expression over the raw command', () => {
+  const rules = [{ pattern: 're:git\\s+add\\b.*&&.*git\\s+commit\\b', action: 'deny' }]
+  assert.equal(effective(rules, 'git add . && git commit -m x').action, 'deny')
+  assert.equal(effective(rules, 'git add .').action, 'allow')
+  assert.equal(effective(rules, 'git commit -m x').action, 'allow')
+})
+
+test('a re: pattern can require both commands in the same call', () => {
+  const rules = [{ pattern: 're:(?=.*git\\s+add\\b)(?=.*git\\s+commit\\b)', action: 'deny' }]
+  assert.equal(effective(rules, 'git add . && git commit -m x').action, 'deny')
+  assert.equal(effective(rules, 'git commit -m x; git add .').action, 'deny')
+  assert.equal(effective(rules, 'git add .\ngit commit -m x').action, 'deny')
+  assert.equal(effective(rules, 'git add .').action, 'allow')
+  assert.equal(effective(rules, 'git commit -m x').action, 'allow')
+})
+
+test('re: patterns use the s flag and stay case-sensitive', () => {
+  const dotAll = [{ pattern: 're:^git add.*commit$', action: 'deny' }]
+  assert.equal(effective(dotAll, 'git add .\ngit commit').action, 'deny')
+  assert.equal(effective(dotAll, 'git add .\nmerge').action, 'allow')
+  assert.equal(effective([{ pattern: 're:^git commit$', action: 'deny' }], 'GIT COMMIT').action, 'allow')
+})
+
+test('re: rules mix with word rules and the last matching rule wins', () => {
+  const rules = [
+    { pattern: 'git commit', action: 'ask' },
+    { pattern: 're:git\\s+add\\b.*&&.*git\\s+commit\\b', action: 'deny', reason: 'no chain' },
+  ]
+  assert.equal(effective(rules, 'git commit -m x').action, 'ask')
+  const chained = effective(rules, 'git add . && git commit -m x')
+  assert.equal(chained.action, 'deny')
+  assert.equal(chained.reason, 'no chain')
+  const overridden = [...rules, { pattern: 'git add', action: 'allow' }]
+  assert.equal(effective(overridden, 'git add . && git commit -m x').action, 'allow')
+})
+
+test('an empty or invalid re: pattern skips the whole rule', () => {
+  const invalid = []
+  const compiled = compileRules([
+    { pattern: 're:', action: 'deny' },
+    { pattern: 're:   ', action: 'deny' },
+    { pattern: 're:(', action: 'deny' },
+    { pattern: 're:git\\s+push', action: 'deny' },
+  ], rule => invalid.push(rule))
+  assert.equal(invalid.length, 3)
+  assert.equal(compiled.length, 1)
+  assert.equal(evaluate(compiled, 'allow', 'git push').action, 'deny')
+  assert.deepEqual(compileRules([{ pattern: 're:(', action: 'deny', enabled: false }], rule => invalid.push(rule)), [])
+  assert.equal(invalid.length, 3)
+})
+
+test('a re: pattern keeps its source text in the matched result', () => {
+  const hit = evaluate(compileRules([{ pattern: '  re:^git\\s+commit', action: 'deny' }]), 'allow', 'git commit -m x')
+  assert.equal(hit.action, 'deny')
+  assert.equal(hit.pattern, 're:^git\\s+commit')
+})
+
+test('whitespace around a re: expression is trimmed before compiling', () => {
+  const rules = [{ pattern: '  re:  ^git\\s+commit  ', action: 'deny' }]
+  assert.equal(effective(rules, 'git commit -m x').action, 'deny')
+})

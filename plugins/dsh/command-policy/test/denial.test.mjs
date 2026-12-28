@@ -65,3 +65,13 @@ test('long commands and reasons stay bounded in the refusal text', () => {
   assert.ok(message.includes(`The user's reason: ${'r'.repeat(MAX_REASON_LENGTH - 1)}…`))
   assert.ok(message.length < 1200)
 })
+
+test('a regex rule is named by its re: pattern text', () => {
+  const { hit, message } = denied(
+    [{ pattern: 're:git\\s+add\\b.*&&.*git\\s+commit\\b', action: 'deny', reason: '不要串联执行。' }],
+    'git add . && git commit -m x',
+  )
+  assert.equal(hit.action, 'deny')
+  assert.ok(message.includes('matches the global rule "re:git\\s+add\\b.*&&.*git\\s+commit\\b".'))
+  assert.ok(message.includes("The user's reason: 不要串联执行。"))
+})

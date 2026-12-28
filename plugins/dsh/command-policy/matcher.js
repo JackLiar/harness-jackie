@@ -10,6 +10,12 @@
 /** The three rule actions, in the order the Settings page offers them. */
 export const ACTIONS = ['ask', 'allow', 'deny']
 
+/** Prefix marking a rule pattern that is a regular expression over the raw command. */
+export const REGEX_PREFIX = 're:'
+
+/** Flags every regex rule is compiled with: dotAll, case-sensitive, stateless. */
+export const REGEX_FLAGS = 's'
+
 /** Longest user-written refusal reason kept on a rule; longer text is truncated. */
 export const MAX_REASON_LENGTH = 500
 
@@ -510,6 +516,33 @@ export function normalizeReason(value) {
 }
 
 /**
+ * Compile one rule pattern into its matcher. A `re:` pattern is a regular
+ * expression tested against the raw command text; any other pattern is a
+ * prefix of command tokens with `*` and `?` inside each token.
+ * @param raw - `rule.pattern` as configured.
+ * @returns the normalized pattern and its matcher, or undefined when unusable.
+ */
+function compilePattern(raw) {
+  if (typeof raw !== 'string') return undefined
+  const pattern = raw.trim()
+  if (pattern === '') return undefined
+  if (pattern.startsWith(REGEX_PREFIX)) {
+    const source = pattern.slice(REGEX_PREFIX.length).trim()
+    if (source === '') return undefined
+    try {
+      return { pattern, regex: new RegExp(source, REGEX_FLAGS) }
+    } catch {
+      return undefined
+    }
+  }
+  // Candidate tokens never carry shell quotes or backslashes, so a pattern
+  // pasted from a shell command drops them here instead of never matching.
+  const cleaned = pattern.replace(/["'`\\]/g, '').trim()
+  if (cleaned === '') return undefined
+  return { pattern: cleaned, tokens: cleaned.split(/\s+/).map(tokenRegExp) }
+}
+
+/**
  * Drop rules a hand-edited configuration made unusable, keeping declaration order.
  * @param rules - raw rule entries.
  * @param onInvalid - optional callback receiving each rejected entry.
@@ -524,20 +557,17 @@ export function compileRules(rules, onInvalid) {
     }
     // A disabled rule stays in the configuration but never takes part in matching.
     if (rule.enabled === false) continue
-    // Candidate tokens never carry shell quotes or backslashes, so a pattern
-    // pasted from a shell command drops them here instead of never matching.
-    const pattern = typeof rule.pattern === 'string' ? rule.pattern.replace(/["'`\\]/g, '').trim() : ''
     const action = rule.action
-    if (pattern === '' || !ACTIONS.includes(action)) {
+    const matcher = compilePattern(rule.pattern)
+    if (matcher === undefined || !ACTIONS.includes(action)) {
       onInvalid?.(rule)
       continue
     }
     const reason = normalizeReason(rule.reason)
     compiled.push({
-      pattern,
+      ...matcher,
       action,
       ...(reason === undefined ? {} : { reason }),
-      tokens: pattern.split(/\s+/).map(tokenRegExp),
     })
   }
   return compiled
@@ -562,7 +592,11 @@ export function evaluate(compiled, defaultAction, command, depth = 3) {
   const candidates = analyzeCommand(command, depth)
   let matched
   for (const rule of compiled) {
-    if (candidates.some(candidate => matches(candidate, rule.tokens))) matched = rule
+    if (rule.regex !== undefined) {
+      if (rule.regex.test(command)) matched = rule
+    } else if (candidates.some(candidate => matches(candidate, rule.tokens))) {
+      matched = rule
+    }
   }
   if (matched !== undefined) {
     return {

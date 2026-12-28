@@ -208,3 +208,16 @@ test('project rules carry their refusal reason into evaluation', () => {
   assert.equal(hit.action, 'deny')
   assert.equal(hit.reason, '发布由用户手动执行。')
 })
+
+test('project rules may be regular expressions', () => {
+  const root = tempDir()
+  mkdirSync(join(root, '.git'))
+  writePolicy(root, {
+    rules: [{ pattern: 're:git\\s+add\\b.*&&.*git\\s+commit\\b', action: 'deny' }],
+  })
+  const loader = createProjectPolicyLoader(() => {})
+  const project = loader(root)
+  assert.equal(project.rules.length, 1)
+  assert.equal(evaluate(project.rules, 'allow', 'git add . && git commit -m x').action, 'deny')
+  assert.equal(evaluate(project.rules, 'allow', 'git commit -m x').action, 'allow')
+})

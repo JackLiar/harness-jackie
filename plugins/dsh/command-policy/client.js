@@ -10,13 +10,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const NS = '@jackie/dsh-command-policy'
     const ACTIONS = ['ask', 'allow', 'deny']
+    /** Mirrors REGEX_PREFIX and REGEX_FLAGS in matcher.js. */
+    const REGEX_PREFIX = 're:'
+    const REGEX_FLAGS = 's'
     /** Mirrors MAX_REASON_LENGTH in matcher.js; the Host also truncates. */
     const REASON_MAX = 500
 
     const en = {
       summary: '{count} rules · {active} enabled · unmatched commands: {action}',
       summaryStatic: 'Command approval rules',
-      intro: 'A matching command follows its rule action: ask, allow, or deny. Patterns match the leading words of a command; * and ? are wildcards. The last matching rule wins. Use the switch to turn a rule off without deleting it.',
+      intro: 'A matching command follows its rule action: ask, allow, or deny. Patterns match the leading words of a command; * and ? are wildcards. A pattern starting with re: is a regular expression matched against the raw command text. The last matching rule wins. Use the switch to turn a rule off without deleting it.',
       empty: 'No rules. Unmatched commands follow the setting below.',
       add: 'Add rule',
       pattern: 'Pattern',
@@ -41,17 +44,19 @@ window.__ModuleLoader__.load({
       loading: 'Loading configuration…',
       readOnly: 'This profile does not accept configuration writes.',
       invalidPattern: 'Every enabled rule needs a non-empty pattern.',
+      invalidRegex: 'Every enabled rule whose pattern starts with re: needs a valid regular expression.',
       saveFailed: 'Not saved. Your edits are kept and the Host values were reloaded; review them and save again.',
       saveError: 'The Host could not be reached; nothing was saved. Try again.',
       hint: 'Only bash and pwsh commands are checked; scripts, aliases, and other tools can bypass this policy. In a subagent or under a "never" approval policy, asking becomes a denial.',
       projectHint: 'Project rules: put .dsh/command-policy.json in the project root. Its enabled rules are appended after the global rules, so they win for the same command.',
       reasonHint: 'A reason on a deny rule is sent to the model with the blocked tool call, so it can change its approach and continue instead of stopping to ask. Leading and trailing whitespace is trimmed and at most 500 characters are kept. Rules without a reason keep the default refusal text.',
+      regexHint: 'Patterns starting with re: are regular expressions matched against the raw command text (for example re:git\\s+add\\b.*&&.*git\\s+commit\\b). They are case-sensitive, . matches line breaks, and an unanchored expression matches anywhere in the text; ^ and $ anchor the whole trimmed command, not single lines. Whitespace between re: and the expression is trimmed. sudo, quotes, git -C and nested bash -c are not normalized for regex patterns, so use a plain pattern for those. Other patterns keep matching the leading words of a command.',
     }
 
     const zh = {
       summary: '{count} 条规则 · {active} 条启用 · 未匹配命令：{action}',
       summaryStatic: '命令审批规则',
-      intro: '命中规则后按该规则的动作处理：询问、允许或拒绝。规则按命令开头的词匹配，* 和 ? 是通配符；最后命中的规则生效。用开关可以停用规则而无需删除。',
+      intro: '命中规则后按该规则的动作处理：询问、允许或拒绝。规则按命令开头的词匹配，* 和 ? 是通配符；以 re: 开头的模式是匹配原始命令文本的正则表达式；最后命中的规则生效。用开关可以停用规则而无需删除。',
       empty: '暂无规则，未匹配的命令按下面的默认动作处理。',
       add: '添加规则',
       pattern: '命令模式',
@@ -76,11 +81,13 @@ window.__ModuleLoader__.load({
       loading: '正在加载配置…',
       readOnly: '当前 profile 不接受配置写入。',
       invalidPattern: '每条启用的规则都需要一个非空的命令模式。',
+      invalidRegex: '以 re: 开头的启用规则需要是合法的正则表达式。',
       saveFailed: '未保存。你的编辑已保留，表单已刷新为 Host 的值；请检查后重试。',
       saveError: '无法连接 Host，未保存任何内容。请重试。',
       hint: '只检查 bash 与 pwsh 命令；脚本、别名和其他工具可以绕过本策略。在子代理中或审批策略为「never」时，询问会变成拒绝。',
       projectHint: '项目规则：在项目根目录放置 .dsh/command-policy.json，其中启用的规则会追加在全局规则之后，对同一条命令以后者为准。',
       reasonHint: '拒绝规则填写的理由会随被拦截的工具调用一起发给模型，让它据此换一种做法继续，而不是停下来等你。理由会去掉首尾空白，最多保留 500 个字符。没填理由的规则保持原来的拒绝文本。',
+      regexHint: '以 re: 开头的模式按正则表达式匹配原始命令文本（例如 re:git\\s+add\\b.*&&.*git\\s+commit\\b）；其余模式仍按命令开头的词匹配。正则区分大小写、. 可跨行；不加 ^ 或 $ 时在文本任意位置匹配，加了也只锚定整条去掉首尾空白的命令，而不是每一行。re: 与表达式之间的空白会被去掉。sudo、引号、git -C、bash -c 嵌套等在正则模式下不做归一化，这类规则继续用普通模式。',
     }
 
     const styles = {
@@ -168,6 +175,19 @@ window.__ModuleLoader__.load({
         && rule.action === right[index].action
         && rule.enabled === right[index].enabled
         && (rule.reason ?? '') === (right[index].reason ?? ''))
+
+    /** Whether one trimmed wire pattern is usable; mirrors matcher.js for re: rules. */
+    const regexPatternValid = pattern => {
+      if (!pattern.startsWith(REGEX_PREFIX)) return true
+      const source = pattern.slice(REGEX_PREFIX.length).trim()
+      if (source === '') return false
+      try {
+        new RegExp(source, REGEX_FLAGS)
+        return true
+      } catch {
+        return false
+      }
+    }
 
     const controlStyle = (base, disabled) => (disabled ? { ...base, opacity: 0.5, cursor: 'default' } : { ...base, cursor: 'pointer' })
     const switchStyle = (checked, disabled) => ({
@@ -280,10 +300,16 @@ window.__ModuleLoader__.load({
       const save = async () => {
         if (disabled) return
         const trimmed = toWire(current.rules)
-        const invalid = trimmed.flatMap((rule, index) => (rule.enabled && rule.pattern === '' ? [index] : []))
-        if (invalid.length > 0) {
-          setInvalidRows(invalid)
-          setError(t('invalidPattern'))
+        const emptyRows = trimmed.flatMap((rule, index) => (rule.enabled && rule.pattern === '' ? [index] : []))
+        const regexRows = trimmed.flatMap((rule, index) => (
+          rule.enabled && rule.pattern !== '' && !regexPatternValid(rule.pattern) ? [index] : []
+        ))
+        if (emptyRows.length > 0 || regexRows.length > 0) {
+          setInvalidRows([...new Set([...emptyRows, ...regexRows])])
+          const messages = []
+          if (emptyRows.length > 0) messages.push(t('invalidPattern'))
+          if (regexRows.length > 0) messages.push(t('invalidRegex'))
+          setError(messages.join(' '))
           return
         }
         const operations = []
@@ -375,6 +401,7 @@ window.__ModuleLoader__.load({
             confirmReset ? t('confirmRestore') : t('restore'))),
         confirmReset ? h('p', { style: styles.warning }, t('confirmRestoreHint')) : null,
         state.writable === false ? h('p', { style: styles.hint }, t('readOnly')) : null,
+        h('p', { style: styles.hint }, t('regexHint')),
         h('p', { style: styles.hint }, t('reasonHint')),
         h('p', { style: styles.hint }, t('hint')),
         h('p', { style: styles.hint }, t('projectHint')))
