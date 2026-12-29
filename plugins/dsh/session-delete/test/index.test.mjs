@@ -7,13 +7,42 @@ import { test } from 'node:test'
 import { apply, inject } from '../index.js'
 import { DELETE_MARKER } from '../session-path.js'
 
-function createHarness({ deleteSession = async () => [], archivedSessionIds = [], snapshots = [] } = {}) {
+function createHarness({
+  deleteSession = async () => [],
+  archivedSessionIds = [],
+  snapshots = [],
+  sessionStops = {},
+} = {}) {
   const listeners = new Map()
   const events = []
   const calls = []
+  const parallelCalls = []
+  const liveAgents = new Map()
+  const disposedAgents = []
   let route
-  let parallelCalls = 0
+
+  const agents = new (class FakeAgents {
+    open(id) {
+      const agent = { id }
+      liveAgents.set(id, agent)
+      return {
+        agent,
+        dispose: async () => {
+          if (liveAgents.get(id) !== agent) return
+          liveAgents.delete(id)
+          disposedAgents.push(id)
+        },
+      }
+    }
+
+    async create(options = {}) { return this.open(options.sessionId) }
+    async resume(options = {}) { return this.open(options.resumeSessionId) }
+    async createFromData(data) { return this.open(data?.header?.id) }
+    get(id) { return liveAgents.get(id) }
+  })()
+
   const ctx = {
+    agents,
     webServer: {
       register(value) {
         route = value
@@ -24,21 +53,23 @@ function createHarness({ deleteSession = async () => [], archivedSessionIds = []
       archivedSessionIds,
       async deleteSession(id) {
         calls.push(id)
+        await ctx.parallel('workspace/session-stop', { sessionIds: sessionStops[id] ?? [id] })
         return deleteSession(id)
       },
     },
     sessionPersistence: { list: async () => snapshots },
     logger: { warn() {}, info() {} },
-    get() { return undefined },
+    get(name) { return name === 'agents' ? agents : undefined },
     effect(fn) { return fn() },
     on(event, listener) {
       listeners.set(event, listener)
       return () => {}
     },
     emit(event, ...args) { events.push([event, ...args]) },
-    parallel() {
-      parallelCalls += 1
-      throw new Error('unexpected workspace/session-stop dispatch')
+    async parallel(event, payload) {
+      parallelCalls.push([event, payload])
+      const listener = listeners.get(event)
+      if (listener !== undefined) await listener(payload)
     },
   }
   return {
@@ -47,7 +78,10 @@ function createHarness({ deleteSession = async () => [], archivedSessionIds = []
     listeners,
     events,
     calls,
-    getParallelCalls: () => parallelCalls,
+    agents,
+    liveAgents,
+    disposedAgents,
+    getParallelCalls: () => parallelCalls.length,
   }
 }
 
@@ -71,8 +105,8 @@ function response() {
   }
 }
 
-test('host injects only the DSH 0.4 deletion services', () => {
-  assert.deepEqual(inject, ['webServer', 'workspaceRegistry', 'sessionPersistence'])
+test('host injects the DSH 0.4 deletion services and the Agent registry', () => {
+  assert.deepEqual(inject, ['webServer', 'workspaceRegistry', 'sessionPersistence', 'agents'])
 })
 
 test('delete route uses workspaceRegistry.deleteSession and returns all deleted ids', async () => {
@@ -83,11 +117,76 @@ test('delete route uses workspaceRegistry.deleteSession and returns all deleted 
   const out = response()
   await route.handler(request({ sessionId: 'session-1', currentSessionId: 'session-2' }), out.res)
   assert.deepEqual(harness.calls, ['session-1'])
-  assert.equal(harness.getParallelCalls(), 0)
+  assert.equal(harness.getParallelCalls(), 1)
   assert.deepEqual(out.read(), {
     status: 200,
     payload: { ok: true, deleted: ['session-1', 'child-1'] },
   })
+})
+
+test('releases tracked Agent handles for the deletion set before the official delete', async () => {
+  let liveAtRegistryDelete
+  const harness = createHarness({
+    sessionStops: { root: ['root', 'child'] },
+    deleteSession: async (id) => {
+      liveAtRegistryDelete = harness.agents.get(id)
+      return [id, 'child']
+    },
+  })
+  await apply(harness.ctx)
+  await harness.agents.resume({ resumeSessionId: 'root' })
+  await harness.agents.resume({ resumeSessionId: 'child' })
+  await harness.agents.resume({ resumeSessionId: 'other' })
+
+  const out = response()
+  await harness.getRoute().handler(
+    request({ sessionId: 'root', currentSessionId: 'session-current' }),
+    out.res,
+  )
+
+  assert.equal(out.read().status, 200)
+  assert.equal(liveAtRegistryDelete, undefined)
+  assert.deepEqual([...harness.disposedAgents].sort(), ['child', 'root'])
+  assert.ok(harness.agents.get('other'))
+})
+
+test('only a stop started by this plugin deletion releases Agent handles', async () => {
+  const harness = createHarness()
+  await apply(harness.ctx)
+  await harness.agents.resume({ resumeSessionId: 'archived-elsewhere' })
+
+  await harness.ctx.parallel('workspace/session-stop', { sessionIds: ['archived-elsewhere'] })
+
+  assert.ok(harness.agents.get('archived-elsewhere'))
+  assert.deepEqual(harness.disposedAgents, [])
+})
+
+test('a handle opened before the plugin loaded still reports the restart fallback', async () => {
+  let liveDuringDelete
+  const harness = createHarness({
+    deleteSession: async (id) => {
+      liveDuringDelete = harness.agents.get(id)
+      if (liveDuringDelete !== undefined) {
+        const error = new Error('session is already owned by an active write handle')
+        error.name = 'SessionAlreadyOwnedError'
+        throw error
+      }
+      return [id]
+    },
+  })
+  await harness.agents.resume({ resumeSessionId: 'opened-before-plugin' })
+  await apply(harness.ctx)
+
+  const out = response()
+  await harness.getRoute().handler(
+    request({ sessionId: 'opened-before-plugin', currentSessionId: 'session-current' }),
+    out.res,
+  )
+
+  assert.ok(liveDuringDelete)
+  assert.equal(out.read().status, 409)
+  assert.match(out.read().payload.error, /重启/)
+  assert.deepEqual(harness.disposedAgents, [])
 })
 
 test('delete route rejects the current Session without calling the registry', async () => {

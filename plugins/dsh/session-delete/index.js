@@ -1,13 +1,16 @@
 /**
  * Host half of the Session delete bundle: a same-origin authenticated route
- * that permanently removes one Session through DSH's Workspace registry.
+ * that permanently removes one Session through DSH's Workspace registry, plus
+ * a compatibility release for Agent handles that DSH 0.4.0-rc.1's Session
+ * controller keeps without disposing.
  */
 import { access, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { installAgentHandleTracker } from './agents.js'
 import { DeleteError, DELETE_MARKER, deletionIncludesSession, parseDeleteRequest, sessionDirectory } from './session-path.js'
 
 /** Services the delete endpoint, legacy-marker cleanup, and list bridge need. */
-export const inject = ['webServer', 'workspaceRegistry', 'sessionPersistence']
+export const inject = ['webServer', 'workspaceRegistry', 'sessionPersistence', 'agents']
 
 /** Exact same-origin endpoint the Client half calls. */
 const ROUTE_PATH = '/__jackie/session-delete'
@@ -21,6 +24,17 @@ const MAX_BODY_BYTES = 4096
  * @param {import('@deepseek-ai/cordis').Context} ctx - Host plugin context.
  */
 export async function apply(ctx) {
+  const tracker = installAgentHandleTracker(ctx.agents, ctx.logger)
+  ctx.effect(() => tracker.restore, 'session-delete: Agent handle release')
+  ctx.on('agent/disposed', ({ agent }) => { tracker.forget(agent) })
+  const activeDeletions = new Set()
+  // DSH 0.4.0-rc.1's Session controller keeps the write lock of idle Agents it
+  // resumed. Release only the handles of the deletion this plugin started.
+  ctx.on('workspace/session-stop', async ({ sessionIds } = {}) => {
+    if (!Array.isArray(sessionIds) || !sessionIds.some(id => activeDeletions.has(id))) return
+    await tracker.release(sessionIds)
+  })
+
   // Cold Sessions have no session/disposed event; DSH announces their
   // permanent deletion on the Workspace registry instead.
   ctx.on('workspace/session-deleted', ({ sessionIds }) => {
@@ -54,7 +68,7 @@ export async function apply(ctx) {
       }
       inFlight.add(target.sessionId)
       try {
-        const deleted = await deleteSession(ctx, target.sessionId, target.currentSessionId)
+        const deleted = await deleteSession(ctx, target.sessionId, target.currentSessionId, activeDeletions)
         send(res, 200, { ok: true, deleted })
       } catch (error) {
         sendError(res, error)
@@ -72,17 +86,21 @@ export async function apply(ctx) {
  * @param {import('@deepseek-ai/cordis').Context} ctx - Host context.
  * @param {string} sessionId - target Session.
  * @param {string} currentSessionId - caller's current Session.
+ * @param {Set<string>} activeDeletions - deletions currently inside the official flow.
  * @returns {Promise<readonly string[]>} deleted Session ids, root first.
  */
-async function deleteSession(ctx, sessionId, currentSessionId) {
+async function deleteSession(ctx, sessionId, currentSessionId, activeDeletions) {
   if (await deletionTouchesCurrent(ctx, sessionId, currentSessionId)) {
     throw new DeleteError('不能删除当前正在查看的会话，或包含它的会话', 409)
   }
+  activeDeletions.add(sessionId)
   try {
     const deleted = await ctx.workspaceRegistry.deleteSession(sessionId)
     return Array.isArray(deleted) ? deleted : []
   } catch (error) {
     throw deletionError(error)
+  } finally {
+    activeDeletions.delete(sessionId)
   }
 }
 
@@ -128,7 +146,7 @@ function deletionError(error) {
     case 'WorkspaceSessionReleaseTimeoutError':
       return new DeleteError('会话仍在停止中，请稍后重试', 409)
     case 'SessionAlreadyOwnedError':
-      return new DeleteError('会话正被另一个进程占用，无法删除', 409)
+      return new DeleteError('会话仍被占用，无法删除。请关闭其他打开它的 DSH 进程；如果只有当前 DSH，请在重启后再删除', 409)
     case 'WorkspaceSessionDeleteFailedError':
       return new DeleteError('删除未完成，部分会话可能仍然存在', 500)
     default:
