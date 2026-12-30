@@ -1,6 +1,6 @@
 {
   "name": "@jackie/dsh-windows-notifier",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Windows toast notifications for approvals, user questions, and finished turns from Windows and WSL DSH hosts.",
   "type": "module",

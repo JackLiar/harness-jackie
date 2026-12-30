@@ -6,12 +6,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  DSH_OPEN_URL,
   TOAST_GROUP,
   actionLabel,
   approvalDetail,
   buildFocusUrl,
+  buildLaunchTarget,
   buildToastXml,
   formatNotification,
+  isDesktopHost,
   isSticky,
   oneLine,
   questionNotice,
@@ -139,4 +142,24 @@ test('focus URL, group, and 16-character deterministic tags', () => {
   assert.match(tag, /^[0-9a-f]{16}$/)
   assert.equal(toastTag('completion:session-1'), tag)
   assert.notEqual(toastTag('completion:session-2'), tag)
+})
+
+test('desktop detection requires Windows and an Electron runtime', () => {
+  assert.equal(isDesktopHost({ platform: 'win32', versions: { electron: '39.0.0' } }), true)
+  assert.equal(isDesktopHost({ platform: 'win32', versions: {} }), false)
+  assert.equal(isDesktopHost({ platform: 'linux', versions: { electron: '39.0.0' } }), false)
+})
+
+test('launch target focuses the desktop app by protocol and selects a browser Session by fragment', () => {
+  assert.equal(
+    buildLaunchTarget({ desktop: true, baseUrl: 'http://127.0.0.1:6196/', sessionId: 'session-abc' }),
+    DSH_OPEN_URL,
+  )
+  assert.equal(DSH_OPEN_URL, 'dsh://open')
+  assert.equal(
+    buildLaunchTarget({ desktop: false, baseUrl: 'http://127.0.0.1:6196/', sessionId: 'session-abc' }),
+    'http://127.0.0.1:6196/#dsh-focus=session-abc',
+  )
+  assert.equal(buildLaunchTarget({ desktop: false, sessionId: 'session-abc' }), undefined)
+  assert.equal(buildLaunchTarget({ desktop: true, sessionId: undefined }), undefined)
 })

@@ -22,7 +22,7 @@ const config = {
 const session = { id: 'session-1', header: { cwd: 'C:\\repo' } }
 const subagent = { id: 'sub-1', header: { origin: 'subagent' } }
 
-function harness(overrides = {}, services = {}) {
+function harness(overrides = {}, services = {}, host = undefined) {
   const handlers = {}
   const warnings = []
   const logger = { warn: (...args) => warnings.push(args) }
@@ -37,7 +37,7 @@ function harness(overrides = {}, services = {}) {
     async show(payload) { this.shows.push(payload); return true },
     async close(payload) { this.closes.push(payload); return true },
   }
-  const sources = createSources(ctx, { ...config, ...overrides }, notifier)
+  const sources = createSources(ctx, { ...config, ...overrides }, notifier, host)
   return { handlers, notifier, sources, warnings }
 }
 
@@ -191,4 +191,42 @@ test('an old close finishes before a replacement show for the same key', async (
   await settle()
   await sources.dispose()
   assert.equal(notifier.closes.length, 2)
+})
+
+test('a desktop toast focuses the app through its protocol instead of a browser URL', async () => {
+  const services = {
+    webApp: { getAdvertisedUrl: () => 'http://127.0.0.1:6196/' },
+  }
+  const { handlers, notifier, sources } = harness(
+    { openOnClick: true },
+    services,
+    { desktop: true },
+  )
+  handlers['session/event'](session, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+  await settle()
+  assert.equal(notifier.shows.length, 1)
+  const xml = notifier.shows[0].xml
+  assert.ok(xml.includes('launch="dsh://open" activationType="protocol"'))
+  assert.ok(xml.includes('arguments="dsh://open" activationType="protocol"'))
+  assert.ok(!xml.includes('127.0.0.1'))
+  assert.ok(!xml.includes('#dsh-focus'))
+  await sources.dispose()
+})
+
+test('a web toast keeps the Session focus fragment', async () => {
+  const services = {
+    webApp: { getAdvertisedUrl: () => 'http://127.0.0.1:6196/' },
+  }
+  const { handlers, notifier, sources } = harness(
+    { openOnClick: true },
+    services,
+    { desktop: false },
+  )
+  handlers['session/event'](session, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+  await settle()
+  assert.equal(notifier.shows.length, 1)
+  const xml = notifier.shows[0].xml
+  assert.ok(xml.includes('launch="http://127.0.0.1:6196/#dsh-focus=session-1"'))
+  assert.ok(xml.includes('arguments="http://127.0.0.1:6196/#dsh-focus=session-1"'))
+  await sources.dispose()
 })

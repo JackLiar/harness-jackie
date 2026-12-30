@@ -25,11 +25,11 @@ The title is `app name · type` (for example `DSH · Turn completed`); the body 
 
 ## Click-through (best effort)
 
-A toast action (“View result” for turn results, “Open” otherwise) opens the DSH Web GUI URL with `#dsh-focus=<session id>`; the bundle also ships a browser half that selects that Session when the page loads. The toast body also carries protocol activation.
+A toast action (“View result” for turn results, “Open” otherwise) activates by Host kind: the DSH desktop app is brought to the front through `dsh://open` without opening a browser; the Windows Web profile and a WSL Host open the DSH Web GUI URL with `#dsh-focus=<session id>`, and the bundle also ships a browser half that selects that Session when the page loads. The toast body also carries protocol activation.
 
 - Approval and question cards belong to the original browser tab that registered the answerer; a newly opened tab may show the Session but may not be able to answer this request. The toast is a prompt, not an answer channel.
 - A WSL URL is the Web address the WSL DSH advertises; Windows must be able to reach WSL's localhost (WSL port forwarding) for it to open. Notifications still work when the link does not.
-- For the DSH desktop app the link opens its Web address in the default browser, which may ask for a separate sign-in; set `openOnClick: false` if you do not need it.
+- For the DSH desktop app the click only focuses the window and does not select the Session; `dsh://open` relies on the `dsh:` protocol the desktop app registers at startup. Set `openOnClick: false` if you do not need it.
 
 ## Configuration
 
@@ -72,7 +72,7 @@ Alternatively use **Plugins → Add plugin** with the same absolute path. On WSL
 
 - Every root Session turn end produces a result notification (including quick answers); the Host cannot tell whether you are looking at that Session. Set `notifyCompletions: false` to turn them off.
 - Approvals and questions need a connected browser page (answerer) that the Session can route to; otherwise the request fails closed immediately and its notice is removed.
-- Clicking a desktop notification opens its Web address in a browser rather than returning to the original DSH window; WSL localhost links are not guaranteed to be reachable from Windows.
+- Clicking a desktop notification focuses the DSH window but does not switch Sessions; WSL localhost links are not guaranteed to be reachable from Windows.
 - Only approvals, user questions, and turn endings are covered. Action cards, account sign-in, and other non-blocking interactions are not announced.
 - Notifications depend on Windows app identity and notification settings; with the default DSH AppID they are managed under DeepSeek Harness permissions/switches.
 

@@ -9,9 +9,10 @@ import {
   TOAST_GROUP,
   actionLabel,
   approvalDetail,
-  buildFocusUrl,
+  buildLaunchTarget,
   buildToastXml,
   formatNotification,
+  isDesktopHost,
   isSticky,
   questionNotice,
   toastTag,
@@ -38,9 +39,10 @@ function isSubagentSession(session) {
  * @param {import('@deepseek-ai/cordis').Context} ctx - plugin context.
  * @param {object} config - parsed Config.
  * @param {{ show: (payload: object) => Promise<boolean>, close: (payload: object) => Promise<boolean> }} notifier - toast transport.
+ * @param {{ desktop?: boolean }} [host] - Host kind used for toast activation.
  * @returns {{ dispose: () => Promise<unknown[]> }} cleanup for notices shown by this mount.
  */
-export function createSources(ctx, config, notifier) {
+export function createSources(ctx, config, notifier, host = { desktop: isDesktopHost() }) {
   const language = config.language === 'en' ? 'en' : 'zh'
   const active = new Map()
   const queues = new Map()
@@ -120,13 +122,15 @@ export function createSources(ctx, config, notifier) {
   /** The click-through URL for this Session. */
   const focusUrl = session => {
     if (session?.id === undefined) return undefined
+    let base
     try {
-      const base = ctx.get('webApp')?.getAdvertisedUrl()
-      if (typeof base !== 'string' || base === '') return undefined
-      return buildFocusUrl(base, String(session.id))
-    } catch {
-      return undefined
-    }
+      base = ctx.get('webApp')?.getAdvertisedUrl()
+    } catch {}
+    return buildLaunchTarget({
+      desktop: host?.desktop === true,
+      baseUrl: typeof base === 'string' ? base : undefined,
+      sessionId: String(session.id),
+    })
   }
 
   /**

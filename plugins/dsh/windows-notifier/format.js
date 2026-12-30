@@ -247,6 +247,37 @@ export function buildFocusUrl(baseUrl, sessionId) {
   return url.href
 }
 
+/** The URI that focuses an already running DSH desktop app without opening a browser. */
+export const DSH_OPEN_URL = 'dsh://open'
+
+/**
+ * Whether this Host is the DSH desktop app's Electron process in Node mode.
+ * A plain Node Host on Windows (`dsh web`) has no `versions.electron`.
+ * @param {object} [environment] - detection inputs.
+ * @param {NodeJS.Platform} [environment.platform] - `process.platform`.
+ * @param {NodeJS.ProcessVersions} [environment.versions] - `process.versions`.
+ * @returns {boolean} whether the Host runs inside the DSH desktop app.
+ */
+export function isDesktopHost({ platform = process.platform, versions = process.versions } = {}) {
+  return platform === 'win32' && typeof versions?.electron === 'string' && versions.electron !== ''
+}
+
+/**
+ * Choose what a toast activation opens. The desktop app is focused through
+ * its `dsh:` protocol; a browser page gets the Session focus fragment.
+ * @param {object} input - activation context.
+ * @param {boolean} input.desktop - whether the Host runs inside the desktop app.
+ * @param {string} [input.baseUrl] - advertised Web GUI URL for browser pages.
+ * @param {string} [input.sessionId] - Session to select.
+ * @returns {string | undefined} protocol URL, focus URL, or undefined.
+ */
+export function buildLaunchTarget({ desktop, baseUrl, sessionId } = {}) {
+  if (sessionId === undefined || sessionId === null || String(sessionId) === '') return undefined
+  if (desktop === true) return DSH_OPEN_URL
+  if (typeof baseUrl !== 'string' || baseUrl === '') return undefined
+  return buildFocusUrl(baseUrl, sessionId)
+}
+
 /**
  * The deterministic Windows toast tag for one notification key. Toast tags are
  * limited to 16 characters, so the key is hashed rather than used verbatim.

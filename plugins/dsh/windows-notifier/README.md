@@ -25,11 +25,11 @@
 
 ## 点击跳转（尽力而为）
 
-通知带有一个动作按钮（任务结果上是“查看结果”，其余是“打开”），点击后打开 DSH Web GUI 的 `#dsh-focus=<会话 id>` 链接；插件同时带浏览器半包，Web 页面加载时会按这个 fragment 选中会话。普通通知主体也带 protocol 激活。
+通知带有一个动作按钮（任务结果上是“查看结果”，其余是“打开”），点击后按 Host 类型激活：DSH 桌面版通过 `dsh://open` 把已运行的桌面窗口带到前台，不打开浏览器；Windows 网页版和 WSL Host 打开 DSH Web GUI 的 `#dsh-focus=<会话 id>` 链接，插件同时带浏览器半包，Web 页面加载时会按这个 fragment 选中会话。普通通知主体也带 protocol 激活。
 
 - 审批/问题卡片绑定在原来注册应答器的标签页上；新打开的页面只是定位到会话，不保证能回答这一次请求。通知只是提示，不是应答通道。
 - WSL 一侧的链接使用 WSL DSH 对外公布的 Web 地址；需要 Windows 能访问 WSL 的 localhost（WSL 的端口转发）才打得开。地址打不开不影响通知本身。
-- DSH 桌面版的链接会在默认浏览器打开它的 Web 地址，可能需要额外的登录；不需要点击时设 `openOnClick: false`。
+- DSH 桌面版点击后只聚焦窗口，不自动选中会话；`dsh://open` 依赖桌面版启动时注册的 `dsh:` 协议。不需要点击时设 `openOnClick: false`。
 
 ## 配置
 
@@ -72,7 +72,7 @@ dsh plugin --profile desktop add /绝对路径/harness-jackie/plugins/dsh/window
 
 - 每个根会话回合结束都会产生一条结果通知（包括很快的回答）；Host 无法判断你是否正看着该会话，可用 `notifyCompletions: false` 关闭。
 - 审批与提问必须有已连接的浏览器页面（应答器），且该会话需要能路由到那个页面；否则请求会立即 fail-closed，通知也会移除。
-- 桌面版点击通知会在浏览器打开其 Web 地址，不一定回到原 DSH 窗口；WSL 的 localhost 链接也不保证从 Windows 可达。
+- 桌面版点击通知会聚焦 DSH 窗口但不切换会话；WSL 的 localhost 链接不保证从 Windows 可达。
 - 只覆盖审批、用户提问、回合结束三条缝；action card、账号登录等非阻塞交互不通知。
 - 通知依赖 Windows 的 App 身份与通知设置；默认使用 DSH 桌面版的 AppID 时，通知会按 DeepSeek Harness 的权限/开关管理。
 
